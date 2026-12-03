@@ -1,0 +1,10 @@
+name = "repair-hub"
+main = "dist/worker.js"
+compatibility_date = "2025-11-01"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "repair-hub"
+
+[observability]
+enabled = true

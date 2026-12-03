@@ -1,0 +1,432 @@
+/* ================= 常量 ================= */
+const BRANDS = ['大众','奥迪','宝马','奔驰','丰田','雷克萨斯','本田','日产','马自达','三菱','现代/起亚','福特','通用(别克/雪佛兰/凯迪拉克)','标致/雪铁龙','沃尔沃','路虎/捷豹','特斯拉','比亚迪','吉利','长城','奇瑞','长安','上汽通用五菱','其他'];
+const SYSTEMS = ['发动机 EMS','变速箱 TCU','ABS / ESP','安全气囊 SRS','车身 BCM','空调 HVAC','网关 / CAN','ADAS 驾驶辅助','新能源三电','仪表 / 防盗','其他'];
+const AFTER = ['DPF 颗粒捕集','SCR 尿素','EGR 废气再循环','DOC 氧化催化','GPF / POC','NOx / 排温传感器','其他'];
+const CODEFAM = [
+  {key:'P', label:'P 动力总成'},
+  {key:'B', label:'B 车身'},
+  {key:'C', label:'C 底盘'},
+  {key:'U', label:'U 网络通信'}
+];
+
+const CODES = [
+  ['P0100','空气流量计(MAF)电路故障','P','线束/插头氧化、进气管漏气、MAF 脏污；先看进气数据流是否异常'],
+  ['P0101','空气流量计范围/性能异常','P','滤芯堵塞、进气泄漏、节气门积碳'],
+  ['P0113','进气温度传感器电路高','P','IAT 线断路或插头进水'],
+  ['P0121','节气门位置传感器性能','P','节气门积碳、踏板/节气门匹配、线束'],
+  ['P0171','混合气过稀(第1列)','P','真空泄漏、喷油嘴堵塞、油压不足、MAF 失准'],
+  ['P0172','混合气过浓(第1列)','P','喷油嘴滴漏、油压过高、EVAP 电磁阀常开'],
+  ['P0234','涡轮增压超增压','P','VGT 执行器卡滞、增压传感器、真空管路'],
+  ['P0299','涡轮增压不足','P','中冷漏气、增压阀、涡轮卡滞、增压管脱落'],
+  ['P0300','随机/多缸失火','P','火花塞、点火线圈、喷油嘴、气门密封、缸压'],
+  ['P0301','1 缸失火','P','该缸点火线圈/火花塞/喷油嘴/缸压'],
+  ['P0304','4 缸失火','P','同上，注意与 P0301 对比换件验证'],
+  ['P0335','曲轴位置传感器电路','P','传感器、信号轮、线束屏蔽层破损'],
+  ['P0340','凸轮轴位置传感器电路','P','正时错位、传感器、VVT 油路'],
+  ['P0401','EGR 流量不足','P','EGR 阀积碳卡滞、通道堵塞'],
+  ['P0402','EGR 流量过大','P','EGR 阀关不严、真空控制阀'],
+  ['P0420','三元催化效率低于阈值','P','氧传感器老化、催化器中毒、排气泄漏'],
+  ['P0442','蒸发排放系统小泄漏','P','油箱盖密封、碳罐管接头'],
+  ['P0455','蒸发排放系统大泄漏','P','加油管、碳罐管路脱落'],
+  ['P0500','车速传感器故障','P','ABS 轮速信号、车速传感器、线束'],
+  ['P0505','怠速控制系统故障','P','节气门积碳、怠速马达、匹配'],
+  ['P0606','控制模块处理器故障','P','ECU 供电搭铁、刷写记录、ECU 本体'],
+  ['P0700','变速箱控制系统故障','P','读 TCU 子码，先看供电与搭铁'],
+  ['P0741','变矩器离合器滑动过大','P','油液劣化、阀体、TCC 电磁阀'],
+  ['P2002','DPF 效率低于阈值','P','压差传感器、DPF 堵塞/破裂、再生条件不满足'],
+  ['P2003','DPF 效率(第2列)','P','同上，注意区分压差管路接反'],
+  ['P203B','尿素液位传感器电路','P','液位传感器、尿素泵供电'],
+  ['P204F','SCR 尿素系统性能','P','尿素品质、喷嘴结晶、NOx 传感器'],
+  ['P2080','排气温度传感器范围','P','排温传感器、线束、DPF 前后温度对比'],
+  ['P20EE','SCR NOx 转化效率低','P','尿素浓度、喷射量、NOx 传感器、催化器老化'],
+  ['P242F','DPF 灰分累积过多','P','需拆洗/更换 DPF，检查机油消耗'],
+  ['P2458','DPF 再生持续时间异常','P','再生温度不足、压差传感器、喷油器'],
+  ['P2463','DPF 碳载量超限','P','强制再生或拆洗，排查短路程工况'],
+  ['P2563','涡轮增压控制位置传感器','P','VGT 执行器、连杆卡滞'],
+  ['B1000','车身控制模块内部故障','B','BCM 供电、搭铁、模块编程'],
+  ['B1318','蓄电池电压低','B','发电机输出、电瓶健康、搭铁点'],
+  ['B1600','钥匙识别失败/防盗未通过','B','钥匙芯片、防盗线圈、匹配流程'],
+  ['B2601','大灯自动调节/传感器','B','水平传感器、车身高度传感器支架'],
+  ['C0035','左前轮速传感器电路','C','轮速传感器、齿圈、线束'],
+  ['C0040','右前轮速传感器电路','C','同上'],
+  ['C0050','右后轮速传感器电路','C','同上，注意后桥线束走向'],
+  ['C0110','ABS 泵电机电路','C','泵电机、模块供电、搭铁'],
+  ['C1201','ESP 系统故障(关联发动机)','C','先处理发动机侧故障码再复检'],
+  ['U0100','与 ECM/PCM 通信丢失','U','CAN 高/低线、ECM 供电、终端电阻'],
+  ['U0101','与 TCM 通信丢失','U','CAN 网络、TCM 供电'],
+  ['U0121','与 ABS 控制模块通信丢失','U','CAN 线、ABS 供电保险'],
+  ['U0126','与转向角传感器通信丢失','U','SAS 供电、CAN 分支'],
+  ['U0140','与 BCM 通信丢失','U','BCM 供电、网关'],
+  ['U0155','与仪表通信丢失','U','网关、CAN 总线短路'],
+  ['U1000','CAN 通信总线故障','U','测终端电阻(约60Ω)、逐段断线排查']
+];
+
+/* ================= 状态 ================= */
+const CLIENT_ID = (() => {
+  let v = localStorage.getItem('rh_uid');
+  if (!v) { v = 'u_' + Math.random().toString(36).slice(2, 10); localStorage.setItem('rh_uid', v); }
+  return v;
+})();
+const S = {
+  items: [],
+  nav: 'all',
+  brand: null, system: null, after: null, codefam: null,
+  q: '',
+  view: localStorage.getItem('rh_view') || 'grid',
+  key: localStorage.getItem('rh_key') || '',
+  files: [],
+  cur: null
+};
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtSize = (n) => { if (!n) return '—'; const u = ['B', 'KB', 'MB', 'GB']; let i = 0, v = n; while (v >= 1024 && i < 3) { v /= 1024; i++; } return (i ? v.toFixed(1) : v) + ' ' + u[i]; };
+const fmtDate = (t) => { if (!t) return ''; const d = new Date(t); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const ago = (t) => { const s = (Date.now() - new Date(t).getTime()) / 1000; if (s < 60) return '刚刚'; if (s < 3600) return Math.floor(s / 60) + ' 分钟前'; if (s < 86400) return Math.floor(s / 3600) + ' 小时前'; return Math.floor(s / 86400) + ' 天前'; };
+
+function toast(msg, bad) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast' + (bad ? ' bad' : '');
+  t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.hidden = true; }, 2600);
+}
+
+function fileKind(name, type) {
+  const e = (name.split('.').pop() || '').toLowerCase();
+  if (type && type.startsWith('image/')) return { k: 'img', icon: '🖼' };
+  if (type && type.startsWith('video/')) return { k: 'vid', icon: '🎬' };
+  if (type && type.startsWith('audio/')) return { k: 'aud', icon: '🎵' };
+  if (e === 'pdf') return { k: 'pdf', icon: '📕' };
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'heic'].includes(e)) return { k: 'img', icon: '🖼' };
+  if (['mp4', 'mov', 'avi', 'mkv', 'webm', 'flv'].includes(e)) return { k: 'vid', icon: '🎬' };
+  if (['zip', 'rar', '7z', 'tar', 'gz'].includes(e)) return { k: 'zip', icon: '🗜' };
+  if (['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv'].includes(e)) return { k: 'doc', icon: '📄' };
+  if (['txt', 'md', 'json', 'xml', 'log', 'ini'].includes(e)) return { k: 'doc', icon: '📝' };
+  return { k: 'other', icon: '📎' };
+}
+
+/* ================= 数据 ================= */
+async function loadItems() {
+  try {
+    const r = await fetch('/api/items', { cache: 'no-store' });
+    const d = await r.json();
+    S.items = d.items || [];
+  } catch (e) { S.items = []; toast('加载失败，检查网络', true); }
+  render();
+}
+
+/* ================= 筛选 ================= */
+function filtered() {
+  const q = S.q.trim().toLowerCase();
+  let arr = S.items.slice();
+  if (S.nav === 'recent') arr = arr.slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 12);
+  if (S.nav === 'mine') arr = arr.filter(i => i.owner === CLIENT_ID);
+  if (S.brand) arr = arr.filter(i => i.brand === S.brand);
+  if (S.system) arr = arr.filter(i => i.system === S.system);
+  if (S.after) arr = arr.filter(i => i.after === S.after);
+  if (S.codefam) arr = arr.filter(i => (i.code || '').toUpperCase().startsWith(S.codefam));
+  if (q) {
+    arr = arr.filter(i => {
+      const hay = [i.title, i.brand, i.series, i.year, i.system, i.after, i.code, (i.tags || []).join(' '), i.note, i.fileName]
+        .join(' ').toLowerCase();
+      return q.split(/\s+/).every(w => hay.includes(w));
+    });
+  }
+  return arr.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+/* ================= 侧栏 ================= */
+function buildTree() {
+  const counts = { brand: {}, system: {}, after: {}, code: {} };
+  S.items.forEach(i => {
+    if (i.brand) counts.brand[i.brand] = (counts.brand[i.brand] || 0) + 1;
+    if (i.system) counts.system[i.system] = (counts.system[i.system] || 0) + 1;
+    if (i.after) counts.after[i.after] = (counts.after[i.after] || 0) + 1;
+    const c = (i.code || '').toUpperCase()[0];
+    if (c) counts.code[c] = (counts.code[c] || 0) + 1;
+  });
+
+  const groups = [
+    { id: 'brand', title: '🚗 车型品牌', list: BRANDS, count: counts.brand, cur: S.brand },
+    { id: 'system', title: '⚡ 电控系统', list: SYSTEMS, count: counts.system, cur: S.system },
+    { id: 'after', title: '💨 后处理系统', list: AFTER, count: counts.after, cur: S.after },
+    { id: 'codefam', title: '🔢 故障码分类', list: CODEFAM.map(c => c.label), count: { P: counts.code.P, B: counts.code.B, C: counts.code.C, U: counts.code.U }, cur: S.codefam && CODEFAM.find(c => c.key === S.codefam)?.label, keys: CODEFAM.map(c => c.key) }
+  ];
+
+  const wrap = $('#tree');
+  wrap.innerHTML = groups.map(g => `
+    <div class="grp ${g.cur ? 'open' : ''}">
+      <div class="grphead"><span class="car">▶</span><b>${g.title}</b><em>${Object.values(g.count||{}).reduce((a,b)=>a+b,0)||''}</em></div>
+      <div class="grpbody">
+        ${g.list.map((name, idx) => {
+          const key = g.keys ? g.keys[idx] : name;
+          const n = (g.count && (g.count[key] || g.count[name])) || 0;
+          return `<a class="node sub ${g.cur === name ? 'on' : ''}" data-f="${g.id}" data-v="${esc(key)}"><span class="dot"></span>${esc(name)}<em>${n || ''}</em></a>`;
+        }).join('')}
+      </div>
+    </div>`).join('');
+
+  wrap.querySelectorAll('.grphead').forEach(h => h.onclick = () => h.parentElement.classList.toggle('open'));
+  wrap.querySelectorAll('[data-f]').forEach(a => a.onclick = () => {
+    const f = a.dataset.f, v = a.dataset.v;
+    if (S[f] === v) S[f] = null; else S[f] = v;
+    render();
+    if (innerWidth <= 860) $('#sidebar').classList.remove('open');
+  });
+}
+
+/* ================= 渲染 ================= */
+function render() {
+  const arr = filtered();
+
+  $('#cAll').textContent = S.items.length || '';
+  $('#cRecent').textContent = Math.min(S.items.length, 12) || '';
+  $('#cMine').textContent = S.items.filter(i => i.owner === CLIENT_ID).length || '';
+  $('#statFiles').textContent = S.items.length;
+  const total = S.items.reduce((s, i) => s + (i.size || 0), 0);
+  $('#statSize').textContent = fmtSize(total);
+
+  const titles = { all: '全部资料', recent: '最近上传', mine: '我上传的' };
+  let t = titles[S.nav] || '资料';
+  if (S.brand) t = S.brand; if (S.system) t = S.system; if (S.after) t = S.after;
+  if (S.codefam) t = S.codefam + ' 类故障码';
+  $('#title').textContent = S.q ? `搜索：${S.q}` : t;
+  $('#subtitle').textContent = S.q ? `命中 ${arr.length} 条` : '按品牌 / 系统 / 故障码 / 后处理四条线归类';
+  $('#count').textContent = arr.length + ' 条';
+
+  // 筛选 chips
+  const chips = [];
+  [['brand', '品牌'], ['system', '系统'], ['after', '后处理'], ['codefam', '故障码']].forEach(([k, label]) => {
+    if (S[k]) {
+      let v = S[k];
+      if (k === 'codefam') v = CODEFAM.find(c => c.key === S[k])?.label || S[k];
+      chips.push(`<span class="chip">${label}: <b>${esc(v)}</b><i data-x="${k}">✕</i></span>`);
+    }
+  });
+  if (S.q) chips.push(`<span class="chip">关键词: <b>${esc(S.q)}</b><i data-x="q">✕</i></span>`);
+  const chipBox = $('#chips');
+  chipBox.innerHTML = chips.join('');
+  chipBox.querySelectorAll('[data-x]').forEach(el => el.onclick = () => {
+    const k = el.dataset.x;
+    if (k === 'q') { S.q = ''; $('#q').value = ''; } else S[k] = null;
+    render();
+  });
+
+  // 卡片
+  const grid = $('#grid');
+  grid.className = 'grid' + (S.view === 'list' ? ' list' : '');
+  grid.innerHTML = arr.map(i => {
+    const k = fileKind(i.fileName || '', i.fileType || '');
+    const tags = [];
+    if (i.brand) tags.push(`<span class="tag brand">${esc(i.brand)}</span>`);
+    if (i.code) tags.push(`<span class="tag code">${esc(i.code)}</span>`);
+    if (i.system) tags.push(`<span class="tag">${esc(i.system)}</span>`);
+    if (i.after) tags.push(`<span class="tag">${esc(i.after)}</span>`);
+    (i.tags || []).slice(0, 3).forEach(t => tags.push(`<span class="tag">#${esc(t)}</span>`));
+    return `<div class="card" data-id="${i.id}">
+      <div class="ctop">
+        <div class="fico ${k.k}">${k.icon}</div>
+        <div style="min-width:0">
+          <div class="ctitle">${esc(i.title)}</div>
+          <div class="cmeta">${esc([i.series, i.year].filter(Boolean).join(' · ') || i.fileName || '无附件')}</div>
+        </div>
+      </div>
+      <div class="cbody">${tags.join('')}</div>
+      <div class="cfoot"><span>${fmtSize(i.size)}</span><span>${ago(i.createdAt)}</span></div>
+    </div>`;
+  }).join('');
+
+  grid.querySelectorAll('.card').forEach(c => c.onclick = () => openDetail(c.dataset.id));
+  $('#empty').hidden = arr.length > 0;
+  buildTree();
+}
+
+/* ================= 详情 ================= */
+function openDetail(id) {
+  const it = S.items.find(x => x.id === id);
+  if (!it) return;
+  S.cur = it;
+  $('#dTitle').textContent = it.title;
+  const k = fileKind(it.fileName || '', it.fileType || '');
+  const url = `/api/file/${it.id}`;
+  let pv = '<div class="no">这份资料没有附件，只有文字记录</div>';
+  if (it.fileName) {
+    if (k.k === 'img') pv = `<img src="${url}" alt="">`;
+    else if (k.k === 'pdf') pv = `<iframe src="${url}" title="pdf"></iframe>`;
+    else if (k.k === 'vid') pv = `<video src="${url}" controls playsinline></video>`;
+    else if (k.k === 'aud') pv = `<audio src="${url}" controls style="width:90%"></audio>`;
+    else if (k.k === 'doc' && /\.(txt|md|json|xml|log|ini|csv)$/i.test(it.fileName)) pv = `<pre id="dPre">加载中…</pre>`;
+    else pv = `<div class="no">${k.icon} 这类文件不能在线预览<br>点下面「下载文件」看</div>`;
+  }
+  $('#dPreview').innerHTML = pv;
+  if ($('#dPre')) {
+    fetch(url).then(r => r.text()).then(t => { $('#dPre').textContent = t.slice(0, 200000); }).catch(() => { $('#dPre').textContent = '读取失败'; });
+  }
+
+  const rows = [
+    ['品牌', it.brand], ['车型', it.series], ['年款', it.year],
+    ['电控系统', it.system], ['后处理', it.after], ['故障码', it.code],
+    ['标签', (it.tags || []).join('、')], ['文件名', it.fileName], ['大小', fmtSize(it.size)],
+    ['备注', it.note], ['上传', fmtDate(it.createdAt)]
+  ].filter(r => r[1]);
+  $('#dMeta').innerHTML = rows.map(r => `<div class="mrow"><b>${r[0]}</b><span>${esc(r[1])}</span></div>`).join('');
+
+  const dl = $('#dDownload');
+  dl.href = it.fileName ? url + '?dl=1' : '#';
+  dl.style.display = it.fileName ? '' : 'none';
+  $('#mDetail').hidden = false;
+}
+
+$('#dDelete').onclick = async () => {
+  if (!S.cur) return;
+  if (!S.key) { $('#mDetail').hidden = true; openAuth(); return; }
+  if (!confirm(`确定删除《${S.cur.title}》？文件也会一起删掉，找不回。`)) return;
+  try {
+    const r = await fetch('/api/items/' + S.cur.id, { method: 'DELETE', headers: { 'x-admin-key': S.key } });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || '删除失败');
+    $('#mDetail').hidden = true;
+    toast('已删除');
+    loadItems();
+  } catch (e) { toast(e.message, true); }
+};
+
+/* ================= 上传 ================= */
+const drop = $('#drop'), fileInput = $('#fileInput');
+drop.onclick = () => fileInput.click();
+fileInput.onchange = () => { addFiles([...fileInput.files]); fileInput.value = ''; };
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => addFiles([...e.dataTransfer.files]));
+
+function addFiles(fs) { S.files.push(...fs); renderFiles(); }
+function renderFiles() {
+  $('#filelist').innerHTML = S.files.map((f, i) => `
+    <div class="fitem"><span>${esc(f.name)}</span><em>${fmtSize(f.size)}</em><i class="rm" data-i="${i}">✕</i></div>`).join('');
+  $$('#filelist .rm').forEach(x => x.onclick = (e) => { e.stopPropagation(); S.files.splice(+x.dataset.i, 1); renderFiles(); });
+}
+
+function initSelects() {
+  const fill = (sel, arr, ph) => { sel.innerHTML = `<option value="">${ph}</option>` + arr.map(v => `<option>${esc(v)}</option>`).join(''); };
+  fill($('#fBrand'), BRANDS, '不指定');
+  fill($('#fSystem'), SYSTEMS, '不指定');
+  fill($('#fAfter'), AFTER, '不指定');
+}
+
+$('#btnUpload').onclick = () => {
+  if (!S.key) { openAuth(); return; }
+  $('#mUpload').hidden = false;
+};
+
+$('#btnDoUpload').onclick = async () => {
+  if (!S.files.length) { toast('先选文件', true); return; }
+  if (!S.key) { $('#mUpload').hidden = true; openAuth(); return; }
+  const btn = $('#btnDoUpload');
+  btn.disabled = true;
+  const baseTitle = $('#fTitle').value.trim();
+  const meta = {
+    brand: $('#fBrand').value, series: $('#fSeries').value.trim(), year: $('#fYear').value.trim(),
+    system: $('#fSystem').value, after: $('#fAfter').value, code: $('#fCode').value.trim().toUpperCase(),
+    tags: $('#fTags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+    note: $('#fNote').value.trim(), owner: CLIENT_ID
+  };
+  let ok = 0, fail = 0;
+  for (let i = 0; i < S.files.length; i++) {
+    const f = S.files[i];
+    const title = baseTitle ? (S.files.length > 1 ? `${baseTitle} (${i + 1})` : baseTitle) : f.name.replace(/\.[^.]+$/, '');
+    $('#upStatus').textContent = `上传中 ${i + 1}/${S.files.length}：${f.name}`;
+    try {
+      await uploadOne(f, { ...meta, title, fileName: f.name, fileType: f.type || '', size: f.size });
+      ok++;
+    } catch (e) { fail++; console.error(e); }
+  }
+  $('#upStatus').textContent = `完成 ${ok} 个${fail ? `，失败 ${fail} 个` : ''}`;
+  btn.disabled = false;
+  if (ok) {
+    S.files = []; renderFiles();
+    $('#fTitle').value = ''; $('#fCode').value = ''; $('#fTags').value = ''; $('#fNote').value = '';
+    setTimeout(() => { $('#mUpload').hidden = true; $('#upStatus').textContent = ''; }, 900);
+    loadItems();
+  }
+};
+
+function uploadOne(file, meta) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', '/api/upload');
+    xhr.setRequestHeader('x-admin-key', S.key);
+    xhr.setRequestHeader('x-file-name', encodeURIComponent(meta.fileName));
+    xhr.setRequestHeader('x-meta', encodeURIComponent(JSON.stringify(meta)));
+    xhr.setRequestHeader('content-type', file.type || 'application/octet-stream');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) $('#upStatus').textContent = `上传 ${meta.title} ${Math.round(e.loaded / e.total * 100)}%`;
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else {
+        let m = '上传失败'; try { m = JSON.parse(xhr.responseText).error || m; } catch (_) { }
+        if (xhr.status === 401 || xhr.status === 403) { toast('密钥不对', true); openAuth(); }
+        reject(new Error(m + ' (' + xhr.status + ')'));
+      }
+    };
+    xhr.onerror = () => reject(new Error('网络错误'));
+    xhr.send(file);
+  });
+}
+
+/* ================= 密钥 ================= */
+function openAuth() { $('#mAuth').hidden = false; $('#authInput').value = S.key; }
+$('#btnAuth').onclick = openAuth;
+$('#btnSaveAuth').onclick = async () => {
+  const v = $('#authInput').value.trim();
+  if (!v) return;
+  const r = await fetch('/api/verify', { headers: { 'x-admin-key': v } });
+  if (r.ok) {
+    S.key = v; localStorage.setItem('rh_key', v);
+    $('#authStatus').textContent = '已保存';
+    toast('密钥已保存');
+    setTimeout(() => { $('#mAuth').hidden = true; $('#authStatus').textContent = ''; }, 600);
+  } else { $('#authStatus').textContent = '密钥不对'; }
+};
+
+/* ================= 故障码速查 ================= */
+function renderCodes() {
+  const q = $('#codeQ').value.trim().toLowerCase();
+  const sys = $('#codeSys').value;
+  const list = CODES.filter(c => {
+    if (sys && c[2] + ' 动力总成' !== sys && !(sys.startsWith(c[2]) && sys.includes({ P: '动力', B: '车身', C: '底盘', U: '网络' }[c[2]]))) return false;
+    if (!q) return true;
+    return (c[0] + ' ' + c[1] + ' ' + c[3]).toLowerCase().includes(q);
+  });
+  $('#codeList').innerHTML = list.map(c => `
+    <div class="coderow"><div class="codekey">${c[0]}</div>
+    <div class="codebody"><b>${esc(c[1])}</b><p>${esc(c[3])}</p></div></div>`).join('') || '<div class="hint" style="padding:20px;text-align:center">没找到，换个码或关键词</div>';
+}
+$('#btnCodes').onclick = () => { $('#mCodes').hidden = false; renderCodes(); };
+$('#codeQ').oninput = renderCodes;
+$('#codeSys').onchange = renderCodes;
+
+/* ================= 事件绑定 ================= */
+$('#q').oninput = (e) => { S.q = e.target.value; render(); };
+document.addEventListener('keydown', (e) => {
+  if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') { e.preventDefault(); $('#q').focus(); }
+  if (e.key === 'Escape') { $$('.modal').forEach(m => m.hidden = true); }
+});
+$$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.system = S.after = S.codefam = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
+$('#btnMenu').onclick = (e) => { e.stopPropagation(); $('#sidebar').classList.toggle('open'); };
+$('.main').addEventListener('click', (e) => { if (innerWidth <= 860 && !e.target.closest('.card')) $('#sidebar').classList.remove('open'); });
+$$('[data-view]').forEach(b => b.onclick = () => {
+  $$('[data-view]').forEach(x => x.classList.remove('on'));
+  b.classList.add('on'); S.view = b.dataset.view; localStorage.setItem('rh_view', S.view); render();
+});
+$$('[data-close]').forEach(b => b.onclick = () => { $('#' + b.dataset.close).hidden = true; });
+$$('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.hidden = true; }));
+
+/* ================= 启动 ================= */
+initSelects();
+$$('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === S.view));
+loadItems();
+setInterval(() => { if (!document.hidden) loadItems(); }, 60000);

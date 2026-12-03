@@ -1,0 +1,66 @@
+# 汽修资料库 · AUTO REPAIR HUB
+
+一个自用的汽修技术资料库：**查资料 + 存资料**，按四条线归档，文件全部放在 Cloudflare R2，不占仓库体积。
+
+线上地址：`https://repair-hub.fupeng.workers.dev`
+
+---
+
+## 功能
+
+- **四种分类维度**
+  - 车型品牌：大众 / 丰田 / 奔驰 / 比亚迪 …（24 个品牌，可自行增删）
+  - 电控系统：发动机 EMS、变速箱 TCU、ABS/ESP、SRS、BCM、HVAC、网关 CAN、ADAS、新能源三电、仪表防盗
+  - 故障码：P 动力总成 / B 车身 / C 底盘 / U 网络通信，四族自动归类
+  - 后处理系统：DPF、SCR 尿素、EGR、DOC、GPF/POC、NOx 与排温传感器
+- **资料上传**：拖拽多文件上传，一次共用一套分类信息；进度条、秒传后的索引自动建档
+- **在线预览**：PDF 内嵌、图片、视频/音频、文本直接看；压缩包等给下载
+- **全文搜索**：标题 / 车型 / 系统 / 故障码 / 标签 / 备注 / 文件名，多关键词空格分隔
+- **故障码速查**：内置 49 条常见码（含义 + 常见原因 + 排查方向），可按码或关键词过滤
+- **权限**：浏览和搜索公开，上传和删除需要 ADMIN_KEY（存在浏览器本地，不上传）
+
+## 架构
+
+```
+浏览器 ──► Cloudflare Worker（页面 + API）
+                 │
+                 ├─ R2 绑定 BUCKET
+                 │    ├─ files/<id>/<文件名>     原始文件
+                 │    └─ _meta/index.json        分类索引
+                 └─ 环境变量 ADMIN_KEY
+```
+
+全部在一个 Worker 里，只有一个域名要维护。R2 凭证不出现在前端（连 R2 的 S3 key 都不需要——Worker 直接用绑定读写）。
+
+## 本地开发
+
+```bash
+node build.mjs          # src/* → dist/worker.js（内联成一个脚本）
+npx wrangler dev        # 本地跑（需要 wrangler.toml 或 --config）
+```
+
+## 部署
+
+```bash
+node build.mjs
+npx wrangler deploy
+```
+
+或用仓库里的 GitHub Actions：在仓库 Secrets 里配置 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，push 到 `main` 自动构建部署。
+
+R2 桶名默认 `repair-hub`，要换改 `wrangler.toml` 里的 `bucket_name`。
+
+## API
+
+| 方法 | 路径 | 说明 | 鉴权 |
+|---|---|---|---|
+| GET | `/api/items` | 全量索引 | — |
+| GET | `/api/verify` | 校验密钥 | 密钥 |
+| PUT | `/api/upload` | 上传文件（header: `x-file-name`、`x-meta`） | 密钥 |
+| DELETE | `/api/items/:id` | 删记录 + 删文件 | 密钥 |
+| GET | `/api/file/:id` | 读文件（支持 Range、`?dl=1` 强制下载） | — |
+
+## 限制
+
+- 单个文件 ≤ 90MB（Worker 请求体限制，免费版 100MB）
+- 免费额度：R2 存储 10GB + 每月 100 万次 A 类操作，个人资料库够用

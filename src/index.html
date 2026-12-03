@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0f14">
+<title>汽修资料库 · AUTO REPAIR HUB</title>
+<style>/*__CSS__*/</style>
+</head>
+<body>
+
+<header class="topbar">
+  <button class="btn ghost mobmenu" id="btnMenu" aria-label="分类">☰</button>
+  <div class="brand">
+    <span class="logo">⚙</span>
+    <div class="brandtxt"><b>汽修资料库</b><small>AUTO REPAIR HUB</small></div>
+  </div>
+
+  <div class="searchwrap">
+    <span class="sicon">⌕</span>
+    <input id="q" autocomplete="off" placeholder="搜 标题 / 车型 / 电控系统 / 故障码 / 标签…">
+    <kbd>/</kbd>
+  </div>
+
+  <div class="topactions">
+    <button id="btnUpload" class="btn primary"><b class="plus">+</b><span class="lbl"> 上传资料</span></button>
+    <button id="btnCodes" class="btn">故障码速查</button>
+    <button id="btnAuth" class="btn ghost" title="录入密钥">🔑</button>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="side-block">
+      <div class="side-head">资料库</div>
+      <a class="node" data-nav="all">📚 全部资料<em id="cAll">0</em></a>
+      <a class="node" data-nav="recent">🕘 最近上传<em id="cRecent">0</em></a>
+      <a class="node" data-nav="mine">⬆ 我上传的<em id="cMine">0</em></a>
+    </div>
+    <div id="tree"></div>
+    <div class="sidefoot">
+      <div class="stat"><span id="statSize">0 MB</span><small>已用容量</small></div>
+      <div class="stat"><span id="statFiles">0</span><small>文件数</small></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="mainhead">
+      <div>
+        <h1 id="title">全部资料</h1>
+        <p id="subtitle" class="sub">按品牌 / 系统 / 故障码 / 后处理四条线归类</p>
+      </div>
+      <div class="tools">
+        <span class="count" id="count">0 条</span>
+        <div class="seg">
+          <button class="on" data-view="grid" title="卡片">▦</button>
+          <button data-view="list" title="列表">☰</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="chips" id="chips"></div>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty" hidden>
+      <div class="emptyicon">🗂</div>
+      <b>这里还没有资料</b>
+      <p>点右上角「上传资料」把维修手册、电路图、故障码表、案例丢进来，<br>文件存 R2，分类索引自动建档。</p>
+      <button class="btn primary" onclick="document.getElementById('btnUpload').click()">上传第一份</button>
+    </div>
+  </main>
+</div>
+
+<!-- 上传弹窗 -->
+<div class="modal" id="mUpload" hidden>
+  <div class="modalbox wide">
+    <div class="modalhead">
+      <h2>上传资料</h2>
+      <button class="x" data-close="mUpload">✕</button>
+    </div>
+    <div class="modalbody">
+      <div class="drop" id="drop">
+        <input type="file" id="fileInput" multiple hidden>
+        <div class="dropin">
+          <div class="dropicon">⬆</div>
+          <b>拖文件到这里，或点击选择</b>
+          <p>PDF / 图片 / 视频 / 压缩包 / 表格都行，单文件 ≤ 90MB</p>
+        </div>
+        <div id="filelist" class="filelist"></div>
+      </div>
+
+      <div class="formgrid">
+        <label>标题<input id="fTitle" placeholder="不填则用文件名"></label>
+        <label>品牌
+          <select id="fBrand"></select>
+        </label>
+        <label>车型 / 车系<input id="fSeries" placeholder="如 帕萨特 B8 / 汉兰达"></label>
+        <label>年款<input id="fYear" placeholder="如 2015-2019"></label>
+        <label>电控系统
+          <select id="fSystem"></select>
+        </label>
+        <label>后处理
+          <select id="fAfter"></select>
+        </label>
+        <label>故障码<input id="fCode" placeholder="如 P2002 / U0100"></label>
+        <label>标签<input id="fTags" placeholder="逗号分隔，如 电路图,正时,扭矩"></label>
+        <label class="full">备注<textarea id="fNote" rows="2" placeholder="适用条件、备注、来源…"></textarea></label>
+      </div>
+      <div class="hint">一次选多个文件时，会共用上面这套分类信息，标题自动加序号。</div>
+    </div>
+    <div class="modalfoot">
+      <span id="upStatus" class="upstatus"></span>
+      <button class="btn ghost" data-close="mUpload">取消</button>
+      <button class="btn primary" id="btnDoUpload">开始上传</button>
+    </div>
+  </div>
+</div>
+
+<!-- 详情弹窗 -->
+<div class="modal" id="mDetail" hidden>
+  <div class="modalbox wide">
+    <div class="modalhead">
+      <h2 id="dTitle">资料</h2>
+      <button class="x" data-close="mDetail">✕</button>
+    </div>
+    <div class="modalbody detailbody">
+      <div class="preview" id="dPreview"></div>
+      <div class="metas" id="dMeta"></div>
+    </div>
+    <div class="modalfoot">
+      <a class="btn ghost" id="dDownload" download>下载文件</a>
+      <button class="btn danger" id="dDelete">删除</button>
+      <button class="btn primary" data-close="mDetail">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 故障码速查 -->
+<div class="modal" id="mCodes" hidden>
+  <div class="modalbox wide">
+    <div class="modalhead">
+      <h2>故障码速查</h2>
+      <button class="x" data-close="mCodes">✕</button>
+    </div>
+    <div class="modalbody">
+      <div class="codetop">
+        <input id="codeQ" placeholder="输入故障码或关键词，如 P2002 / DPF / 失火">
+        <select id="codeSys">
+          <option value="">全部系统</option>
+          <option>P 动力总成</option><option>B 车身</option><option>C 底盘</option><option>U 网络通信</option>
+        </select>
+      </div>
+      <div id="codeList" class="codelist"></div>
+    </div>
+    <div class="modalfoot">
+      <span class="hint">内置常见码速查表，完整资料请上传到资料库。</span>
+      <button class="btn primary" data-close="mCodes">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 密钥 -->
+<div class="modal" id="mAuth" hidden>
+  <div class="modalbox">
+    <div class="modalhead">
+      <h2>录入密钥</h2>
+      <button class="x" data-close="mAuth">✕</button>
+    </div>
+    <div class="modalbody">
+      <p class="hint">上传和删除要密钥，浏览和搜索不需要。密钥只存在你这台设备的浏览器里。</p>
+      <input id="authInput" type="password" placeholder="粘贴密钥">
+    </div>
+    <div class="modalfoot">
+      <span id="authStatus" class="upstatus"></span>
+      <button class="btn ghost" data-close="mAuth">取消</button>
+      <button class="btn primary" id="btnSaveAuth">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>/*__JS__*/</script>
+</body>
+</html>
