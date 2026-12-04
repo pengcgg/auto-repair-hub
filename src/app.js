@@ -169,7 +169,7 @@ function buildTree() {
 
   const groups = [
     { id: 'brand', title: '🚚 柴油车型', list: brandList, count: counts.brand, cur: S.brand },
-    { id: 'engine', title: '🔧 发动机系统', list: ENGINES, count: counts.engine, cur: S.engine },
+    { id: 'engine', title: '🔧 发动机品牌', list: ENGINES, count: counts.engine, cur: S.engine },
     { id: 'system', title: '⚡ 电控系统', list: SYSTEMS, count: counts.system, cur: S.system },
     { id: 'after', title: '💨 后处理系统', list: AFTER, count: counts.after, cur: S.after },
     { id: 'codefam', title: '🔢 故障码分类', list: CODEFAM.map(c => c.label), count: { P: counts.code.P, B: counts.code.B, C: counts.code.C, U: counts.code.U }, cur: S.codefam && CODEFAM.find(c => c.key === S.codefam)?.label, keys: CODEFAM.map(c => c.key) }
