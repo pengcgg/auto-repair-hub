@@ -285,7 +285,7 @@ function openDetail(id) {
 
   const rows = [
     ['柴油车型', it.brand], ['车系', it.series], ['年款', it.year],
-    ['发动机系统', it.engine], ['电控系统', it.system], ['后处理', it.after], ['故障码', it.code],
+    ['发动机品牌', it.engine], ['电控系统', it.system], ['后处理', it.after], ['故障码', it.code],
     ['标签', (it.tags || []).join('、')], ['文件名', it.fileName], ['大小', fmtSize(it.size)],
     ['备注', it.note], ['上传', fmtDate(it.createdAt)]
   ].filter(r => r[1]);
