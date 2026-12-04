@@ -10,10 +10,7 @@ const BRANDS = [
 const SYSTEMS = ['发动机 EMS','变速箱 TCU','ABS / ESP','安全气囊 SRS','车身 BCM','空调 HVAC','网关 / CAN','ADAS 驾驶辅助','新能源三电','仪表 / 防盗','其他'];
 const AFTER = ['DPF 颗粒捕集','SCR 尿素','EGR 废气再循环','DOC 氧化催化','GPF / POC','NOx / 排温传感器','其他'];
 /* 柴油机机械本体 + 燃油/进排气 */
-const ENGINES = [
-  '康明斯','潍柴','玉柴','云内动力',
-  '锡柴','徳国曼','道依茨','五十铃','重汽曼'
-];
+const ENGINES = ['康明斯','潍柴','玉柴','云内动力','锡柴','徳国曼','道依茨','五十铃','重汽曼'];
 const CODEFAM = [
   {key:'P', label:'P 动力总成'},
   {key:'B', label:'B 车身'},
