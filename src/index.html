@@ -91,16 +91,31 @@
 
       <div class="formgrid">
         <label>标题<input id="fTitle" placeholder="不填则用文件名"></label>
-        <label>品牌
-          <select id="fBrand"></select>
+        <label>柴油车型
+          <div class="picker" data-picker>
+            <input type="hidden" id="fBrand" value="">
+            <button type="button" class="pickerbtn" aria-haspopup="listbox"><span class="ph">不指定</span><i class="chev"></i></button>
+          </div>
         </label>
-        <label>车型 / 车系<input id="fSeries" placeholder="如 帕萨特 B8 / 汉兰达"></label>
-        <label>年款<input id="fYear" placeholder="如 2015-2019"></label>
+        <label>车型 / 车系<input id="fSeries" placeholder="如 J6P / 豪沃 T7H / 炮 2.0T"></label>
+        <label>年款<input id="fYear" placeholder="如 2019-2023"></label>
+        <label>发动机系统
+          <div class="picker" data-picker>
+            <input type="hidden" id="fEngine" value="">
+            <button type="button" class="pickerbtn" aria-haspopup="listbox"><span class="ph">不指定</span><i class="chev"></i></button>
+          </div>
+        </label>
         <label>电控系统
-          <select id="fSystem"></select>
+          <div class="picker" data-picker>
+            <input type="hidden" id="fSystem" value="">
+            <button type="button" class="pickerbtn" aria-haspopup="listbox"><span class="ph">不指定</span><i class="chev"></i></button>
+          </div>
         </label>
         <label>后处理
-          <select id="fAfter"></select>
+          <div class="picker" data-picker>
+            <input type="hidden" id="fAfter" value="">
+            <button type="button" class="pickerbtn" aria-haspopup="listbox"><span class="ph">不指定</span><i class="chev"></i></button>
+          </div>
         </label>
         <label>故障码<input id="fCode" placeholder="如 P2002 / U0100"></label>
         <label>标签<input id="fTags" placeholder="逗号分隔，如 电路图,正时,扭矩"></label>
@@ -145,10 +160,10 @@
     <div class="modalbody">
       <div class="codetop">
         <input id="codeQ" placeholder="输入故障码或关键词，如 P2002 / DPF / 失火">
-        <select id="codeSys">
-          <option value="">全部系统</option>
-          <option>P 动力总成</option><option>B 车身</option><option>C 底盘</option><option>U 网络通信</option>
-        </select>
+        <div class="picker coder" data-picker>
+          <input type="hidden" id="codeSys" value="">
+          <button type="button" class="pickerbtn" aria-haspopup="listbox"><span class="ph">全部系统</span><i class="chev"></i></button>
+        </div>
       </div>
       <div id="codeList" class="codelist"></div>
     </div>
@@ -179,6 +194,15 @@
 </div>
 
 <div class="toast" id="toast" hidden></div>
+
+<!-- 自定义下拉（替代原生 select，iOS 上原生样式不可控） -->
+<div class="pk" id="pk" hidden>
+  <div class="pkbg" id="pkbg"></div>
+  <div class="pkpanel" id="pkPanel" role="listbox">
+    <div class="pkhead"><b id="pkTitle">选择</b><button type="button" class="x" id="pkClose">✕</button></div>
+    <div class="pklist" id="pkList"></div>
+  </div>
+</div>
 
 <script>/*__JS__*/</script>
 </body>

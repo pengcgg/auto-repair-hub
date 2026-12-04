@@ -1,7 +1,19 @@
 /* ================= 常量 ================= */
-const BRANDS = ['大众','奥迪','宝马','奔驰','丰田','雷克萨斯','本田','日产','马自达','三菱','现代/起亚','福特','通用(别克/雪佛兰/凯迪拉克)','标致/雪铁龙','沃尔沃','路虎/捷豹','特斯拉','比亚迪','吉利','长城','奇瑞','长安','上汽通用五菱','其他'];
+/* 柴油车型（重卡 / 中轻卡 / 皮卡 / 柴油乘用车） */
+const BRANDS = [
+  '一汽解放 J6/J7','东风天龙/天锦','中国重汽 豪沃/汕德卡','陕汽 德龙','福田 欧曼','上汽红岩 杰狮','江淮 格尔发','大运重卡','徐工 汉风','三一重卡',
+  '江铃 顺达/凯运','庆铃 五十铃','福田 奥铃/时代','江淮 骏铃/帅铃','东风 多利卡','南京依维柯','上汽大通 V80/V90',
+  '长城 炮/风骏','江铃 域虎','郑州日产 纳瓦拉','江西五十铃 D-MAX','福田 拓陆者',
+  '大众 柴油版','奔驰 柴油版','宝马 柴油版','路虎 柴油版','五十铃 mu-X','江铃 驭胜','哈弗 柴油版',
+  '工程机械','农机','其他'
+];
 const SYSTEMS = ['发动机 EMS','变速箱 TCU','ABS / ESP','安全气囊 SRS','车身 BCM','空调 HVAC','网关 / CAN','ADAS 驾驶辅助','新能源三电','仪表 / 防盗','其他'];
 const AFTER = ['DPF 颗粒捕集','SCR 尿素','EGR 废气再循环','DOC 氧化催化','GPF / POC','NOx / 排温传感器','其他'];
+/* 柴油机机械本体 + 燃油/进排气 */
+const ENGINES = [
+  '缸体 / 缸盖 / 气缸垫','曲柄连杆机构','配气机构 / 正时','燃油供给（高压泵 / 共轨 / 喷油器）',
+  '进气 / 增压器 / 中冷','排气 / 涡轮 / 泄压阀','冷却系统','润滑系统','起动 / 预热（预热塞）','其他'
+];
 const CODEFAM = [
   {key:'P', label:'P 动力总成'},
   {key:'B', label:'B 车身'},
@@ -70,7 +82,7 @@ const CLIENT_ID = (() => {
 const S = {
   items: [],
   nav: 'all',
-  brand: null, system: null, after: null, codefam: null,
+  brand: null, engine: null, system: null, after: null, codefam: null,
   q: '',
   view: localStorage.getItem('rh_view') || 'grid',
   key: localStorage.getItem('rh_key') || '',
@@ -125,12 +137,13 @@ function filtered() {
   if (S.nav === 'recent') arr = arr.slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 12);
   if (S.nav === 'mine') arr = arr.filter(i => i.owner === CLIENT_ID);
   if (S.brand) arr = arr.filter(i => i.brand === S.brand);
+  if (S.engine) arr = arr.filter(i => i.engine === S.engine);
   if (S.system) arr = arr.filter(i => i.system === S.system);
   if (S.after) arr = arr.filter(i => i.after === S.after);
   if (S.codefam) arr = arr.filter(i => (i.code || '').toUpperCase().startsWith(S.codefam));
   if (q) {
     arr = arr.filter(i => {
-      const hay = [i.title, i.brand, i.series, i.year, i.system, i.after, i.code, (i.tags || []).join(' '), i.note, i.fileName]
+      const hay = [i.title, i.brand, i.series, i.year, i.engine, i.system, i.after, i.code, (i.tags || []).join(' '), i.note, i.fileName]
         .join(' ').toLowerCase();
       return q.split(/\s+/).every(w => hay.includes(w));
     });
@@ -140,17 +153,23 @@ function filtered() {
 
 /* ================= 侧栏 ================= */
 function buildTree() {
-  const counts = { brand: {}, system: {}, after: {}, code: {} };
+  const counts = { brand: {}, engine: {}, system: {}, after: {}, code: {} };
   S.items.forEach(i => {
     if (i.brand) counts.brand[i.brand] = (counts.brand[i.brand] || 0) + 1;
+    if (i.engine) counts.engine[i.engine] = (counts.engine[i.engine] || 0) + 1;
     if (i.system) counts.system[i.system] = (counts.system[i.system] || 0) + 1;
     if (i.after) counts.after[i.after] = (counts.after[i.after] || 0) + 1;
     const c = (i.code || '').toUpperCase()[0];
     if (c) counts.code[c] = (counts.code[c] || 0) + 1;
   });
 
+  // 旧资料里可能还留着不在清单内的车型，让它们也能从侧栏点进去
+  const extraBrands = Object.keys(counts.brand).filter(b => !BRANDS.includes(b));
+  const brandList = extraBrands.length ? BRANDS.concat(extraBrands) : BRANDS;
+
   const groups = [
-    { id: 'brand', title: '🚗 车型品牌', list: BRANDS, count: counts.brand, cur: S.brand },
+    { id: 'brand', title: '🚚 柴油车型', list: brandList, count: counts.brand, cur: S.brand },
+    { id: 'engine', title: '🔧 发动机系统', list: ENGINES, count: counts.engine, cur: S.engine },
     { id: 'system', title: '⚡ 电控系统', list: SYSTEMS, count: counts.system, cur: S.system },
     { id: 'after', title: '💨 后处理系统', list: AFTER, count: counts.after, cur: S.after },
     { id: 'codefam', title: '🔢 故障码分类', list: CODEFAM.map(c => c.label), count: { P: counts.code.P, B: counts.code.B, C: counts.code.C, U: counts.code.U }, cur: S.codefam && CODEFAM.find(c => c.key === S.codefam)?.label, keys: CODEFAM.map(c => c.key) }
@@ -164,7 +183,7 @@ function buildTree() {
         ${g.list.map((name, idx) => {
           const key = g.keys ? g.keys[idx] : name;
           const n = (g.count && (g.count[key] || g.count[name])) || 0;
-          return `<a class="node sub ${g.cur === name ? 'on' : ''}" data-f="${g.id}" data-v="${esc(key)}"><span class="dot"></span>${esc(name)}<em>${n || ''}</em></a>`;
+          return `<a class="node sub ${g.cur === name ? 'on' : ''}" data-f="${g.id}" data-v="${esc(key)}"><span class="dot"></span><i class="nm">${esc(name)}</i><em>${n || ''}</em></a>`;
         }).join('')}
       </div>
     </div>`).join('');
@@ -191,15 +210,15 @@ function render() {
 
   const titles = { all: '全部资料', recent: '最近上传', mine: '我上传的' };
   let t = titles[S.nav] || '资料';
-  if (S.brand) t = S.brand; if (S.system) t = S.system; if (S.after) t = S.after;
+  if (S.brand) t = S.brand; if (S.engine) t = S.engine; if (S.system) t = S.system; if (S.after) t = S.after;
   if (S.codefam) t = S.codefam + ' 类故障码';
   $('#title').textContent = S.q ? `搜索：${S.q}` : t;
-  $('#subtitle').textContent = S.q ? `命中 ${arr.length} 条` : '按品牌 / 系统 / 故障码 / 后处理四条线归类';
+  $('#subtitle').textContent = S.q ? `命中 ${arr.length} 条` : '按车型 / 发动机 / 电控 / 后处理 / 故障码归类';
   $('#count').textContent = arr.length + ' 条';
 
   // 筛选 chips
   const chips = [];
-  [['brand', '品牌'], ['system', '系统'], ['after', '后处理'], ['codefam', '故障码']].forEach(([k, label]) => {
+  [['brand', '车型'], ['engine', '发动机'], ['system', '系统'], ['after', '后处理'], ['codefam', '故障码']].forEach(([k, label]) => {
     if (S[k]) {
       let v = S[k];
       if (k === 'codefam') v = CODEFAM.find(c => c.key === S[k])?.label || S[k];
@@ -223,6 +242,7 @@ function render() {
     const tags = [];
     if (i.brand) tags.push(`<span class="tag brand">${esc(i.brand)}</span>`);
     if (i.code) tags.push(`<span class="tag code">${esc(i.code)}</span>`);
+    if (i.engine) tags.push(`<span class="tag">${esc(i.engine)}</span>`);
     if (i.system) tags.push(`<span class="tag">${esc(i.system)}</span>`);
     if (i.after) tags.push(`<span class="tag">${esc(i.after)}</span>`);
     (i.tags || []).slice(0, 3).forEach(t => tags.push(`<span class="tag">#${esc(t)}</span>`));
@@ -267,8 +287,8 @@ function openDetail(id) {
   }
 
   const rows = [
-    ['品牌', it.brand], ['车型', it.series], ['年款', it.year],
-    ['电控系统', it.system], ['后处理', it.after], ['故障码', it.code],
+    ['柴油车型', it.brand], ['车系', it.series], ['年款', it.year],
+    ['发动机系统', it.engine], ['电控系统', it.system], ['后处理', it.after], ['故障码', it.code],
     ['标签', (it.tags || []).join('、')], ['文件名', it.fileName], ['大小', fmtSize(it.size)],
     ['备注', it.note], ['上传', fmtDate(it.createdAt)]
   ].filter(r => r[1]);
@@ -309,12 +329,95 @@ function renderFiles() {
   $$('#filelist .rm').forEach(x => x.onclick = (e) => { e.stopPropagation(); S.files.splice(+x.dataset.i, 1); renderFiles(); });
 }
 
-function initSelects() {
-  const fill = (sel, arr, ph) => { sel.innerHTML = `<option value="">${ph}</option>` + arr.map(v => `<option>${esc(v)}</option>`).join(''); };
-  fill($('#fBrand'), BRANDS, '不指定');
-  fill($('#fSystem'), SYSTEMS, '不指定');
-  fill($('#fAfter'), AFTER, '不指定');
+/* ============ 自定义下拉（原生 select 在 iOS 上是白框浮层，样式改不动，换成自绘） ============ */
+const PICKERS = {
+  fBrand: { title: '柴油车型', ph: '不指定', list: BRANDS },
+  fEngine: { title: '发动机系统', ph: '不指定', list: ENGINES },
+  fSystem: { title: '电控系统', ph: '不指定', list: SYSTEMS },
+  fAfter: { title: '后处理', ph: '不指定', list: AFTER },
+  codeSys: { title: '故障码系统', ph: '全部系统', list: ['P 动力总成', 'B 车身', 'C 底盘', 'U 网络通信'] }
+};
+
+let pkCb = null;
+
+function pkPlace(btn) {
+  const pk = $('#pk'), panel = $('#pkPanel');
+  panel.style.cssText = '';
+  if (innerWidth <= 720) { pk.classList.remove('anchored'); return; }
+  pk.classList.add('anchored');
+  const r = btn.getBoundingClientRect();
+  const w = Math.min(Math.max(r.width, 260), 460);
+  const left = Math.min(Math.max(12, r.left), innerWidth - w - 12);
+  const below = innerHeight - r.bottom - 14;
+  const above = r.top - 14;
+  panel.style.width = w + 'px';
+  panel.style.left = left + 'px';
+  if (below >= 220 || below >= above) {
+    panel.style.top = (r.bottom + 6) + 'px';
+    panel.style.maxHeight = Math.max(180, Math.min(below, 420)) + 'px';
+  } else {
+    panel.style.bottom = (innerHeight - r.top + 6) + 'px';
+    panel.style.maxHeight = Math.max(180, Math.min(above, 420)) + 'px';
+  }
 }
+
+function openPicker(cfg, cur, btn, cb) {
+  const pk = $('#pk'), list = $('#pkList');
+  $('#pkTitle').textContent = cfg.title;
+  const opts = [{ v: '', label: cfg.ph }].concat(cfg.list.map(x => ({ v: x, label: x })));
+  list.innerHTML = opts.map(o =>
+    `<button type="button" class="pkitem${o.v === cur ? ' on' : ''}" data-v="${esc(o.v)}">${esc(o.label)}</button>`).join('');
+  list.querySelectorAll('.pkitem').forEach(it => {
+    it.onclick = () => { const v = it.dataset.v; closePicker(); cb(v); };
+  });
+  pkCb = cb;
+  pk.hidden = false;
+  pkPlace(btn);
+  document.body.classList.add('lock');
+  const on = list.querySelector('.pkitem.on');
+  if (on) requestAnimationFrame(() => {
+    list.scrollTop = Math.max(0, on.offsetTop - list.clientHeight / 2 + on.offsetHeight / 2);
+  });
+}
+
+function closePicker() {
+  const pk = $('#pk');
+  if (!pk || pk.hidden) return;
+  pk.hidden = true;
+  pk.classList.remove('anchored');
+  document.body.classList.remove('lock');
+  pkCb = null;
+}
+
+function initPickers() {
+  $$('.picker').forEach(p => {
+    const inp = p.querySelector('input');
+    const btn = p.querySelector('.pickerbtn');
+    const cfg = inp && PICKERS[inp.id];
+    if (!cfg) return;
+    const sync = () => {
+      const v = inp.value || '';
+      const span = btn.querySelector('span');
+      span.textContent = v || cfg.ph;
+      span.classList.toggle('ph', !v);
+      btn.classList.toggle('set', !!v);
+    };
+    sync();
+    p._sync = sync;
+    btn.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      openPicker(cfg, inp.value || '', btn, (v) => {
+        inp.value = v;
+        sync();
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    });
+  });
+  $('#pkbg').onclick = closePicker;
+  $('#pkClose').onclick = closePicker;
+  addEventListener('resize', closePicker);
+}
+
 
 $('#btnUpload').onclick = () => {
   if (!S.key) { openAuth(); return; }
@@ -329,7 +432,7 @@ $('#btnDoUpload').onclick = async () => {
   const baseTitle = $('#fTitle').value.trim();
   const meta = {
     brand: $('#fBrand').value, series: $('#fSeries').value.trim(), year: $('#fYear').value.trim(),
-    system: $('#fSystem').value, after: $('#fAfter').value, code: $('#fCode').value.trim().toUpperCase(),
+    engine: $('#fEngine').value, system: $('#fSystem').value, after: $('#fAfter').value, code: $('#fCode').value.trim().toUpperCase(),
     tags: $('#fTags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
     note: $('#fNote').value.trim(), owner: CLIENT_ID
   };
@@ -413,9 +516,12 @@ $('#codeSys').onchange = renderCodes;
 $('#q').oninput = (e) => { S.q = e.target.value; render(); };
 document.addEventListener('keydown', (e) => {
   if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') { e.preventDefault(); $('#q').focus(); }
-  if (e.key === 'Escape') { $$('.modal').forEach(m => m.hidden = true); }
+  if (e.key === 'Escape') {
+    if (!$('#pk').hidden) { closePicker(); return; }
+    $$('.modal').forEach(m => m.hidden = true);
+  }
 });
-$$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.system = S.after = S.codefam = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
+$$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.engine = S.system = S.after = S.codefam = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
 $('#btnMenu').onclick = (e) => { e.stopPropagation(); $('#sidebar').classList.toggle('open'); };
 $('.main').addEventListener('click', (e) => { if (innerWidth <= 860 && !e.target.closest('.card')) $('#sidebar').classList.remove('open'); });
 $$('[data-view]').forEach(b => b.onclick = () => {
@@ -426,7 +532,7 @@ $$('[data-close]').forEach(b => b.onclick = () => { $('#' + b.dataset.close).hid
 $$('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.hidden = true; }));
 
 /* ================= 启动 ================= */
-initSelects();
+initPickers();
 $$('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === S.view));
 loadItems();
 setInterval(() => { if (!document.hidden) loadItems(); }, 60000);

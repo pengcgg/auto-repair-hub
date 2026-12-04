@@ -102,7 +102,7 @@ export default {
           id,
           title: (meta.title || name).slice(0, 200),
           brand: meta.brand || '', series: meta.series || '', year: meta.year || '',
-          system: meta.system || '', after: meta.after || '', code: (meta.code || '').toUpperCase(),
+          engine: meta.engine || '', system: meta.system || '', after: meta.after || '', code: (meta.code || '').toUpperCase(),
           tags: Array.isArray(meta.tags) ? meta.tags.slice(0, 12) : [],
           note: (meta.note || '').slice(0, 1000),
           fileName: name, fileType: ct, size: size || 0, key,
