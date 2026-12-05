@@ -1,6 +1,9 @@
-node_modules/
-dist/
-.admin-key
+
 *.log
 .DS_Store
+.admin-key
+.dev.vars
+.wrangler/
+dist/
+node_modules/
 shots/

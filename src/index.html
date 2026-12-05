@@ -89,6 +89,11 @@
         <div id="filelist" class="filelist"></div>
       </div>
 
+      <div class="autohint" id="autoHint" hidden>
+        <div class="ah-main"><b>已按文件名识别</b><span id="ahText"></span></div>
+        <button type="button" class="ah-btn" id="ahReset">重新识别</button>
+      </div>
+
       <div class="formgrid">
         <label>标题<input id="fTitle" placeholder="不填则用文件名"></label>
         <label>柴油车型
@@ -121,7 +126,7 @@
         <label>标签<input id="fTags" placeholder="逗号分隔，如 电路图,正时,扭矩"></label>
         <label class="full">备注<textarea id="fNote" rows="2" placeholder="适用条件、备注、来源…"></textarea></label>
       </div>
-      <div class="hint">一次选多个文件时，会共用上面这套分类信息，标题自动加序号。</div>
+      <div class="hint">选完文件会自动从文件名识别车型 / 系统 / 故障码，识别结果可手动修改；多文件时每份各自带着识别结果上传，上面手动填的会统一覆盖。</div>
     </div>
     <div class="modalfoot">
       <span id="upStatus" class="upstatus"></span>
@@ -143,10 +148,27 @@
       <div class="metas" id="dMeta"></div>
     </div>
     <div class="modalfoot">
-      <a class="btn ghost" id="dDownload" download>下载文件</a>
+      <button class="btn primary" id="dFull">⛶ 全屏查阅</button>
+      <a class="btn ghost" id="dDownload" download>下载</a>
       <button class="btn danger" id="dDelete">删除</button>
-      <button class="btn primary" data-close="mDetail">关闭</button>
+      <button class="btn ghost" data-close="mDetail">关闭</button>
     </div>
+  </div>
+</div>
+
+<!-- 全屏查阅层 -->
+<div class="viewer" id="viewer" hidden>
+  <div class="vhead">
+    <div class="vttl"><div class="vt" id="vTitle">资料</div><div class="vm" id="vMeta"></div></div>
+    <button class="vbtn" id="vFont" hidden title="切换字号">Aa</button>
+    <a class="vbtn" id="vDl" download title="下载">⤓</a>
+    <button class="vbtn xbtn" id="vClose" title="退出全屏">✕</button>
+  </div>
+  <div class="vbody" id="vBody"></div>
+  <div class="vfoot">
+    <button class="vbtn" id="vPrev">‹ 上一份</button>
+    <span class="vcount" id="vCount"></span>
+    <button class="vbtn" id="vNext">下一份 ›</button>
   </div>
 </div>
 

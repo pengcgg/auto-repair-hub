@@ -281,7 +281,15 @@ function openDetail(id) {
     else if (k.k === 'doc' && /\.(txt|md|json|xml|log|ini|csv)$/i.test(it.fileName)) pv = `<pre id="dPre">加载中…</pre>`;
     else pv = `<div class="no">${k.icon} 这类文件不能在线预览<br>点下面「下载文件」看</div>`;
   }
-  $('#dPreview').innerHTML = pv;
+  const pvBox = $('#dPreview');
+  pvBox.className = 'preview' + (it.fileName ? ' clickable' : '');
+  pvBox.innerHTML = (it.fileName ? '<button class="pvfull" id="pvFull">⛶ 全屏查阅</button>' : '') + pv;
+  if (it.fileName) {
+    if (k.k === 'pdf') pvBox.insertAdjacentHTML('beforeend', '<div class="pvnote">画面太小？点右上角「全屏查阅」</div>');
+    const fb = $('#pvFull');
+    if (fb) fb.onclick = (e) => { e.stopPropagation(); openViewer(it); };
+    pvBox.querySelectorAll('img').forEach(im => { im.onclick = () => openViewer(it); });
+  }
   if ($('#dPre')) {
     fetch(url).then(r => r.text()).then(t => { $('#dPre').textContent = t.slice(0, 200000); }).catch(() => { $('#dPre').textContent = '读取失败'; });
   }
@@ -299,6 +307,99 @@ function openDetail(id) {
   dl.style.display = it.fileName ? '' : 'none';
   $('#mDetail').hidden = false;
 }
+
+/* ================= 全屏查阅 ================= */
+const VW = { list: [], idx: -1, font: +(localStorage.getItem('rh_font') || 0) };
+const TEXT_RE = /\.(txt|md|json|xml|log|ini|csv)$/i;
+
+function openViewer(it) {
+  it = it || S.cur;
+  if (!it) return;
+  if (!it.fileName) { toast('这份资料没有附件，只有文字记录', true); return; }
+  const list = filtered();
+  let idx = list.findIndex(x => x.id === it.id);
+  if (idx < 0) { list.unshift(it); idx = 0; }
+  VW.list = list; VW.idx = idx;
+  $('#viewer').hidden = false;
+  document.documentElement.classList.add('vlock');
+  paintViewer();
+}
+
+const LOADER = '<div class="vload" id="vLoad">载入中…</div>';
+function watchLoad(sel) {
+  const el = document.querySelector(sel), l = $('#vLoad');
+  if (!l) return;
+  const hide = () => l.classList.add('gone');
+  const fail = () => { l.textContent = '加载失败，点右上角 ⤓ 下载后查看'; };
+  if (!el) return hide();
+  if (el.tagName === 'IMG' && el.complete) return hide();
+  el.addEventListener('load', hide);
+  el.addEventListener('loadeddata', hide);
+  el.addEventListener('error', fail);
+  setTimeout(hide, 8000);
+}
+
+function paintViewer() {
+  const it = VW.list[VW.idx];
+  if (!it) return closeViewer();
+  const url = '/api/file/' + it.id;
+  const k = fileKind(it.fileName || '', it.fileType || '');
+  const ext = (it.fileName.split('.').pop() || '').toUpperCase();
+  const body = $('#vBody');
+
+  $('#vTitle').textContent = it.title || it.fileName;
+  $('#vMeta').textContent = [it.fileName, ext, it.size ? fmtSize(it.size) : ''].filter(Boolean).join('  ·  ');
+  $('#vDl').href = url + '?dl=1';
+  $('#vCount').textContent = `第 ${VW.idx + 1} / ${VW.list.length} 份`;
+  $('#vPrev').disabled = VW.idx <= 0;
+  $('#vNext').disabled = VW.idx >= VW.list.length - 1;
+
+  const isText = k.k === 'doc' && TEXT_RE.test(it.fileName);
+  $('#vFont').hidden = !isText;
+  body.className = 'vbody';
+
+  if (k.k === 'img') {
+    body.classList.add('canzoom');
+    body.innerHTML = `<img src="${url}" alt="${esc(it.title || '')}">` + LOADER;
+    watchLoad('#vBody img');
+  } else if (k.k === 'pdf') {
+    body.innerHTML = `<iframe src="${url}#view=FitH" title="PDF"></iframe>` + LOADER;
+    watchLoad('#vBody iframe');
+  } else if (k.k === 'vid') {
+    body.innerHTML = `<video src="${url}" controls playsinline preload="metadata"></video>` + LOADER;
+    watchLoad('#vBody video');
+  } else if (k.k === 'aud') {
+    body.innerHTML = `<div class="vaudio"><div class="vaicon">🎵</div><audio src="${url}" controls preload="metadata"></audio><div class="vaname">${esc(it.fileName)}</div></div>`;
+  } else if (isText) {
+    body.innerHTML = `<pre id="vPre" class="f${VW.font}">加载中…</pre>`;
+    fetch(url)
+      .then(r => { if (!r.ok) throw new Error('bad'); return r.text(); })
+      .then(t => { const p = $('#vPre'); if (p) p.textContent = t.slice(0, 500000); })
+      .catch(() => { const p = $('#vPre'); if (p) p.textContent = '读取失败，点右上角 ⤓ 下载后查看'; });
+  } else {
+    body.innerHTML = `<div class="vno">${k.icon} 这类文件浏览器不能直接打开<br>点右上角 ⤓ 下载，用本地软件查看</div>`;
+  }
+}
+
+function closeViewer() {
+  $('#viewer').hidden = true;
+  $('#vBody').innerHTML = '';
+  $('#vBody').className = 'vbody';
+  document.documentElement.classList.remove('vlock');
+}
+
+$('#vClose').onclick = closeViewer;
+$('#vPrev').onclick = () => { if (VW.idx > 0) { VW.idx--; paintViewer(); } };
+$('#vNext').onclick = () => { if (VW.idx < VW.list.length - 1) { VW.idx++; paintViewer(); } };
+$('#vBody').addEventListener('click', (e) => {
+  if (e.target.tagName === 'IMG') $('#vBody').classList.toggle('zoom');
+});
+$('#vFont').onclick = () => {
+  VW.font = (VW.font + 1) % 3;
+  localStorage.setItem('rh_font', VW.font);
+  const p = $('#vPre');
+  if (p) p.className = 'f' + VW.font;
+};
 
 $('#dDelete').onclick = async () => {
   if (!S.cur) return;
@@ -322,12 +423,204 @@ fileInput.onchange = () => { addFiles([...fileInput.files]); fileInput.value = '
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => addFiles([...e.dataTransfer.files]));
 
+/* ===== 文件名自动识别（选完文件就把分类填进表单，可手改） ===== */
+/* 关键词从具体到宽泛，先命中先用；英文/数字短码按词边界匹配，防止 est、doc 之类误伤 */
+const BRAND_RULES = [
+  ['江淮 骏铃/帅铃', ['骏铃', '帅铃', '康铃']],
+  ['江淮 格尔发', ['格尔发']],
+  ['江西五十铃 D-MAX', ['d-max', 'dmax', '江西五十铃']],
+  ['五十铃 mu-X', ['mu-x', 'mux']],
+  ['庆铃 五十铃', ['庆铃', '五十铃']],
+  ['福田 欧曼', ['欧曼', 'est', 'gtl']],
+  ['福田 奥铃/时代', ['奥铃', '祥菱', '时代']],
+  ['福田 拓陆者', ['拓陆者']],
+  ['一汽解放 J6/J7', ['解放', 'jh6', 'j6p', 'j6l', 'j6m', 'j7']],
+  ['东风天龙/天锦', ['天龙', '天锦']],
+  ['东风 多利卡', ['多利卡']],
+  ['中国重汽 豪沃/汕德卡', ['豪沃', 'howo', '汕德卡', '重汽', 't7h', 'c7h']],
+  ['陕汽 德龙', ['德龙', '陕汽']],
+  ['上汽红岩 杰狮', ['红岩', '杰狮']],
+  ['大运重卡', ['大运']],
+  ['徐工 汉风', ['汉风', '徐工']],
+  ['三一重卡', ['三一']],
+  ['江铃 顺达/凯运', ['顺达', '凯运']],
+  ['江铃 域虎', ['域虎']],
+  ['江铃 驭胜', ['驭胜']],
+  ['南京依维柯', ['依维柯']],
+  ['上汽大通 V80/V90', ['大通', 'v80', 'v90']],
+  ['长城 炮/风骏', ['长城炮', '风骏', '长城']],
+  ['郑州日产 纳瓦拉', ['纳瓦拉', '郑州日产']],
+  ['哈弗 柴油版', ['哈弗']],
+  ['大众 柴油版', ['大众']],
+  ['奔驰 柴油版', ['奔驰', '斯宾特']],
+  ['宝马 柴油版', ['宝马']],
+  ['路虎 柴油版', ['路虎']],
+  ['工程机械', ['挖掘机', '挖机', '装载机', '铲车', '压路机', '工程机械']],
+  ['农机', ['拖拉机', '收割机', '农机', '播种机']]
+];
+const ENGINE_RULES = [
+  ['燃油供给（高压泵 / 共轨 / 喷油器）', ['高压泵', '共轨', '喷油器', '喷油嘴', '油轨', '输油泵', '燃油供给']],
+  ['排气 / 涡轮 / 泄压阀', ['涡轮', '排气', '泄压阀', 'vgt', '废气旁通', '增压器拆装']],
+  ['进气 / 增压器 / 中冷', ['增压', '进气', '中冷', '空滤', '空气滤', '节气门']],
+  ['配气机构 / 正时', ['配气', '正时', '气门间隙', '气门', '凸轮轴', '摇臂']],
+  ['曲柄连杆机构', ['曲柄', '连杆', '曲轴', '活塞', '轴瓦', '飞轮']],
+  ['缸体 / 缸盖 / 气缸垫', ['缸体', '缸盖', '气缸垫', '缸垫', '缸套', '气缸体']],
+  ['冷却系统', ['冷却', '水箱', '水泵', '节温器', '散热器', '风扇']],
+  ['润滑系统', ['润滑', '机油', '油底壳', '机油泵']],
+  ['起动 / 预热（预热塞）', ['起动', '起动机', '预热', '预热塞', '火焰预热']]
+];
+const SYSTEM_RULES = [
+  ['变速箱 TCU', ['tcu', '变速箱', '变速器', 'amt', '缓速器', '离合器']],
+  ['ABS / ESP', ['abs', 'esp', 'ebs', '防抱死']],
+  ['安全气囊 SRS', ['srs', '安全气囊', '气囊']],
+  ['空调 HVAC', ['hvac', '空调', '暖风', '制冷']],
+  ['网关 / CAN', ['can', '网关', '总线', 'lin']],
+  ['ADAS 驾驶辅助', ['adas', '自适应巡航', '车道', '雷达', '摄像头', '环视', '盲区']],
+  ['新能源三电', ['三电', '动力电池', 'bms', '电机控制器', '高压系统']],
+  ['仪表 / 防盗', ['仪表', '防盗', '钥匙匹配']],
+  ['发动机 EMS', ['ems', 'ecu', '发动机电控', '发动机电脑', 'edc']],
+  ['车身 BCM', ['bcm', '车身控制', '中控锁', '车窗', '雨刮', '灯光']]
+];
+const AFTER_RULES = [
+  ['SCR 尿素', ['scr', '尿素', 'adblue', '尿素泵', '尿素喷嘴', '尿素罐']],
+  ['DPF 颗粒捕集', ['dpf', '颗粒捕集', '颗粒捕捉', '再生']],
+  ['EGR 废气再循环', ['egr', '废气再循环']],
+  ['GPF / POC', ['gpf', 'poc']],
+  ['DOC 氧化催化', ['doc', '氧化催化']],
+  ['NOx / 排温传感器', ['nox', '氮氧', '氮氧化物', '排温']]
+];
+const TYPE_TAGS = ['电路图', '原理图', '线束图', '针脚', '接线图', '维修手册', '拆装', '培训', '故障码', '数据流', '实测', '案例', '保养'];
+
+function hasKw(hay, kw) {
+  const s = String(hay).toLowerCase(), k = String(kw).toLowerCase();
+  if (/^[a-z0-9][a-z0-9\-]*$/.test(k)) {
+    const re = new RegExp('(^|[^a-z0-9])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^a-z0-9])');
+    return re.test(s);
+  }
+  return s.indexOf(k) >= 0;
+}
+function matchRule(text, rules) {
+  for (const r of rules) for (const kw of r[1]) if (hasKw(text, kw)) return r[0];
+  return '';
+}
+function guessSeries(base, brand) {
+  const rule = BRAND_RULES.find(r => r[0] === brand);
+  if (!rule) return '';
+  for (const kw of rule[1]) {
+    const i = base.toLowerCase().indexOf(kw.toLowerCase());
+    if (i < 0) continue;
+    const seg = (base.slice(i, i + kw.length) + base.slice(i + kw.length))
+      .split(/[\s_\-—·【\[（(]/)[0]
+      .replace(/[^\u4e00-\u9fa5A-Za-z0-9.\-]/g, '');
+    if (seg.length >= 2 && seg.length <= 16 && !TYPE_TAGS.some(t => seg.includes(t))) return seg;
+  }
+  return '';
+}
+function parseName(fileName) {
+  const name = String(fileName || '');
+  const base = name.replace(/\.[^.]+$/, '');          // 先去扩展名，避免 .doc 被判成 DOC 催化器
+  const brand = matchRule(base, BRAND_RULES);
+  const engine = matchRule(base, ENGINE_RULES);
+  const system = matchRule(base, SYSTEM_RULES);
+  const after = matchRule(base, AFTER_RULES);
+  const cm = base.match(/(?:^|[^A-Za-z])([PBCU])[-\s]?(\d{4})(?![0-9])/i);
+  const code = cm ? (cm[1] + cm[2]).toUpperCase() : '';
+  const ym = base.match(/(20\d{2})\s*(?:款|年)/) || base.match(/[（(【[]\s*(20\d{2})\s*[)）】\]]/);
+  const year = ym ? ym[1] : '';
+  const tags = [];
+  const em = base.match(/国[三四五六]|欧[四五]|[Ee]uro\s*[IVX]+/);
+  if (em) tags.push(em[0].toUpperCase());
+  TYPE_TAGS.forEach(t => { if (base.includes(t)) tags.push(t); });
+  return { brand, engine, system, after, code, year, series: guessSeries(base, brand), tags: [...new Set(tags)].slice(0, 6), title: base };
+}
+function summarize(p) {
+  return [p.brand, p.engine || p.system, p.after, p.code || p.series].filter(Boolean).slice(0, 3).join(' · ');
+}
+
+function setAuto(id, v) {
+  const el = $('#' + id);
+  if (!el) return;
+  if (el.dataset.manual === '1') return;           // 用户手改过的不覆盖
+  el.value = v || '';
+  el.dataset.auto = v ? '1' : '';
+  const wrap = el.closest('.picker');
+  if (wrap && wrap._sync) wrap._sync();
+}
+
+function autoFill() {
+  const hint = $('#autoHint');
+  if (!hint) return;
+  if (!S.files.length) {
+    hint.hidden = true;
+    // 文件都删光了：把「自动填的」清掉，用户自己手填的留着
+    ['fTitle', 'fBrand', 'fSeries', 'fYear', 'fEngine', 'fSystem', 'fAfter', 'fCode', 'fTags'].forEach(id => {
+      const el = $('#' + id);
+      if (el && el.dataset.auto === '1') {
+        el.value = ''; delete el.dataset.auto;
+        const w = el.closest('.picker');
+        if (w && w._sync) w._sync();
+      }
+    });
+    return;
+  }
+  const parsed = S.files.map(f => parseName(f.name));
+  const pick = (k) => {
+    const vals = parsed.map(p => p[k]);
+    if (!vals.length || vals.some(v => !v)) return '';     // 每个文件都识别出同一值才填，避免张冠李戴
+    return vals.every(v => v === vals[0]) ? vals[0] : '';
+  };
+  const tags = [...new Set(parsed.flatMap(p => p.tags))].slice(0, 6);
+
+  setAuto('fBrand', pick('brand'));
+  setAuto('fEngine', pick('engine'));
+  setAuto('fSystem', pick('system'));
+  setAuto('fAfter', pick('after'));
+  setAuto('fCode', pick('code'));
+  setAuto('fYear', pick('year'));
+  setAuto('fSeries', pick('series'));
+  setAuto('fTitle', S.files.length === 1 ? parsed[0].title : '');
+  if (S.files.length === 1 && tags.length) setAuto('fTags', tags.join(','));   // 多文件时标签各随各的，不合并
+
+  const bits = [pick('brand'), pick('engine') || pick('system'), pick('after'), pick('code') || pick('series')].filter(Boolean);
+  const multi = S.files.length > 1;
+  const anyParsed = parsed.some(p => summarize(p));
+  hint.hidden = false;
+  $('#ahText').textContent = bits.length
+    ? '：' + bits.join(' · ') + (multi ? '（下面每份也各自带识别结果）' : '')
+    : anyParsed
+      ? '：多份识别结果不一样，已逐条标在下面，各自带着上传'
+      : '：文件名里没认出分类，你手动选一下';
+}
+
 function addFiles(fs) { S.files.push(...fs); renderFiles(); }
 function renderFiles() {
-  $('#filelist').innerHTML = S.files.map((f, i) => `
-    <div class="fitem"><span>${esc(f.name)}</span><em>${fmtSize(f.size)}</em><i class="rm" data-i="${i}">✕</i></div>`).join('');
+  $('#filelist').innerHTML = S.files.map((f, i) => {
+    const sum = summarize(parseName(f.name));
+    return `<div class="fitem">
+      <div class="fmain">
+        <div class="fname">${esc(f.name)}</div>
+        ${sum ? `<div class="fauto">${esc(sum)}</div>` : ''}
+      </div>
+      <em>${fmtSize(f.size)}</em><i class="rm" data-i="${i}">✕</i>
+    </div>`;
+  }).join('');
   $$('#filelist .rm').forEach(x => x.onclick = (e) => { e.stopPropagation(); S.files.splice(+x.dataset.i, 1); renderFiles(); });
+  autoFill();
 }
+
+$('#ahReset').onclick = (e) => {
+  e.stopPropagation();
+  ['fTitle', 'fBrand', 'fSeries', 'fYear', 'fEngine', 'fSystem', 'fAfter', 'fCode', 'fTags'].forEach(id => {
+    const el = $('#' + id);
+    if (el) { delete el.dataset.manual; delete el.dataset.auto; }
+  });
+  autoFill();
+  toast('已按文件名重新识别');
+};
+['fTitle', 'fSeries', 'fYear', 'fCode', 'fTags'].forEach(id => {
+  const el = $('#' + id);
+  if (el) el.addEventListener('input', () => { el.dataset.manual = '1'; delete el.dataset.auto; });
+});
 
 /* ============ 自定义下拉（原生 select 在 iOS 上是白框浮层，样式改不动，换成自绘） ============ */
 const PICKERS = {
@@ -408,6 +701,8 @@ function initPickers() {
       e.preventDefault(); e.stopPropagation();
       openPicker(cfg, inp.value || '', btn, (v) => {
         inp.value = v;
+        inp.dataset.manual = '1';          // 手动选过，不再被自动识别覆盖
+        delete inp.dataset.auto;
         sync();
         inp.dispatchEvent(new Event('change', { bubbles: true }));
       });
@@ -436,13 +731,24 @@ $('#btnDoUpload').onclick = async () => {
     tags: $('#fTags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
     note: $('#fNote').value.trim(), owner: CLIENT_ID
   };
+  // 表单里空着、用户也没手动清过的字段 → 用每个文件自己识别出的值
+  const FID = { brand: 'fBrand', series: 'fSeries', year: 'fYear', engine: 'fEngine', system: 'fSystem', after: 'fAfter', code: 'fCode', tags: 'fTags' };
+  const manual = {};
+  Object.keys(FID).forEach(k => { const el = $('#' + FID[k]); manual[k] = !!(el && el.dataset.manual === '1'); });
+
   let ok = 0, fail = 0;
   for (let i = 0; i < S.files.length; i++) {
     const f = S.files[i];
-    const title = baseTitle ? (S.files.length > 1 ? `${baseTitle} (${i + 1})` : baseTitle) : f.name.replace(/\.[^.]+$/, '');
+    const per = parseName(f.name);
+    const title = baseTitle ? (S.files.length > 1 ? `${baseTitle} (${i + 1})` : baseTitle) : per.title;
+    const m = { ...meta, title, fileName: f.name, fileType: f.type || '', size: f.size };
+    ['brand', 'engine', 'system', 'after', 'code', 'year', 'series'].forEach(k => {
+      if (!m[k] && !manual[k]) m[k] = per[k] || '';
+    });
+    if (!manual.tags) m.tags = per.tags.slice(0, 6);
     $('#upStatus').textContent = `上传中 ${i + 1}/${S.files.length}：${f.name}`;
     try {
-      await uploadOne(f, { ...meta, title, fileName: f.name, fileType: f.type || '', size: f.size });
+      await uploadOne(f, m);
       ok++;
     } catch (e) { fail++; console.error(e); }
   }
@@ -450,7 +756,9 @@ $('#btnDoUpload').onclick = async () => {
   btn.disabled = false;
   if (ok) {
     S.files = []; renderFiles();
-    $('#fTitle').value = ''; $('#fCode').value = ''; $('#fTags').value = ''; $('#fNote').value = '';
+    $('#fTitle').value = ''; $('#fCode').value = ''; $('#fTags').value = '';
+    ['fTitle', 'fCode', 'fTags'].forEach(id => { const el = $('#' + id); if (el) { delete el.dataset.manual; delete el.dataset.auto; } });
+    $('#autoHint').hidden = true; $('#fNote').value = '';
     setTimeout(() => { $('#mUpload').hidden = true; $('#upStatus').textContent = ''; }, 900);
     loadItems();
   }
@@ -515,12 +823,18 @@ $('#codeSys').onchange = renderCodes;
 /* ================= 事件绑定 ================= */
 $('#q').oninput = (e) => { S.q = e.target.value; render(); };
 document.addEventListener('keydown', (e) => {
+  if (!$('#viewer').hidden) {
+    if (e.key === 'Escape') { closeViewer(); return; }
+    if (e.key === 'ArrowLeft' && VW.idx > 0) { VW.idx--; paintViewer(); return; }
+    if (e.key === 'ArrowRight' && VW.idx < VW.list.length - 1) { VW.idx++; paintViewer(); return; }
+  }
   if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') { e.preventDefault(); $('#q').focus(); }
   if (e.key === 'Escape') {
     if (!$('#pk').hidden) { closePicker(); return; }
     $$('.modal').forEach(m => m.hidden = true);
   }
 });
+$('#dFull').onclick = () => openViewer(S.cur);
 $$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.engine = S.system = S.after = S.codefam = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
 $('#btnMenu').onclick = (e) => { e.stopPropagation(); $('#sidebar').classList.toggle('open'); };
 $('.main').addEventListener('click', (e) => { if (innerWidth <= 860 && !e.target.closest('.card')) $('#sidebar').classList.remove('open'); });
