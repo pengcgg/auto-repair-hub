@@ -1,5 +1,5 @@
 name = "repair-hub"
-main = "src/worker.js"
+main = "dist/worker.js"
 compatibility_date = "2025-11-01"
 
 [[r2_buckets]]
