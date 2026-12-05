@@ -10,10 +10,7 @@ const BRANDS = [
 const SYSTEMS = ['发动机 EMS','变速箱 TCU','ABS / ESP','安全气囊 SRS','车身 BCM','空调 HVAC','网关 / CAN','ADAS 驾驶辅助','新能源三电','仪表 / 防盗','其他'];
 const AFTER = ['DPF 颗粒捕集','SCR 尿素','EGR 废气再循环','DOC 氧化催化','GPF / POC','NOx / 排温传感器','其他'];
 /* 柴油机机械本体 + 燃油/进排气 */
-const ENGINES = [
-  '缸体 / 缸盖 / 气缸垫','曲柄连杆机构','配气机构 / 正时','燃油供给（高压泵 / 共轨 / 喷油器）',
-  '进气 / 增压器 / 中冷','排气 / 涡轮 / 泄压阀','冷却系统','润滑系统','起动 / 预热（预热塞）','其他'
-];
+const ENGINES = ['康明斯','潍柴','玉柴','云内动力','锡柴','徳国曼','道依茨','五十铃','重汽曼'];
 const CODEFAM = [
   {key:'P', label:'P 动力总成'},
   {key:'B', label:'B 车身'},
@@ -169,7 +166,7 @@ function buildTree() {
 
   const groups = [
     { id: 'brand', title: '🚚 柴油车型', list: brandList, count: counts.brand, cur: S.brand },
-    { id: 'engine', title: '🔧 发动机系统', list: ENGINES, count: counts.engine, cur: S.engine },
+    { id: 'engine', title: '🔧 发动机品牌', list: ENGINES, count: counts.engine, cur: S.engine },
     { id: 'system', title: '⚡ 电控系统', list: SYSTEMS, count: counts.system, cur: S.system },
     { id: 'after', title: '💨 后处理系统', list: AFTER, count: counts.after, cur: S.after },
     { id: 'codefam', title: '🔢 故障码分类', list: CODEFAM.map(c => c.label), count: { P: counts.code.P, B: counts.code.B, C: counts.code.C, U: counts.code.U }, cur: S.codefam && CODEFAM.find(c => c.key === S.codefam)?.label, keys: CODEFAM.map(c => c.key) }
@@ -296,7 +293,7 @@ function openDetail(id) {
 
   const rows = [
     ['柴油车型', it.brand], ['车系', it.series], ['年款', it.year],
-    ['发动机系统', it.engine], ['电控系统', it.system], ['后处理', it.after], ['故障码', it.code],
+    ['发动机品牌', it.engine], ['电控系统', it.system], ['后处理', it.after], ['故障码', it.code],
     ['标签', (it.tags || []).join('、')], ['文件名', it.fileName], ['大小', fmtSize(it.size)],
     ['备注', it.note], ['上传', fmtDate(it.createdAt)]
   ].filter(r => r[1]);
