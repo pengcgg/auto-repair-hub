@@ -1,0 +1,30 @@
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Deploy with wrangler
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: 部署后健康检查
+        run: |
+          URL="https://repair-hub.fupeng.workers.dev"
+          echo "正在检测：$URL"
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" "$URL")
+          if [ "$CODE" = "200" ]; then
+            echo "✅ 检测成功，状态码：$CODE"
+          else
+            echo "❌ 检测失败，状态码：$CODE"
+            exit 1
+          fi
