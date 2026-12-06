@@ -116,12 +116,33 @@ function fileKind(name, type) {
   return { k: 'other', icon: '📎' };
 }
 
+/* 旧分类值 → 新分类值（历史资料自动归位，不改存储） */
+const LEGACY_BRAND = {
+  '江淮 骏铃/帅铃': '江淮JAC', '江淮 格尔发': '江淮JAC',
+  '江西五十铃 D-MAX': '江西五十铃', '五十铃 mu-X': '江西五十铃',
+  '庆铃 五十铃': '庆铃', '福田 欧曼': '福田戴姆勒',
+  '福田 奥铃/时代': '福田股份', '福田 拓陆者': '福田股份',
+  '一汽解放 J6/J7': '一汽解放', '东风天龙/天锦': '东风商用车',
+  '东风 多利卡': '东风股份', '中国重汽 豪沃/汕德卡': '中国重汽',
+  '陕汽 德龙': '陕汽', '上汽红岩 杰狮': '上汽红岩', '徐工 汉风': '徐工',
+  '江铃 顺达/凯运': '江铃JMC', '江铃 域虎': '江铃JMC', '江铃 驭胜': '江铃JMC',
+  '上汽大通 V80/V90': '上汽大通', '郑州日产 纳瓦拉': '郑州日产',
+  '长城 炮/风骏': '其他', '哈弗 柴油版': '其他', '大众 柴油版': '其他',
+  '奔驰 柴油版': '其他', '宝马 柴油版': '其他', '路虎 柴油版': '其他'
+};
+const LEGACY_SYSTEM = { '发动机 EMS': '其他' };
+function normalizeItem(it) {
+  if (it && it.brand && LEGACY_BRAND[it.brand]) it.brand = LEGACY_BRAND[it.brand];
+  if (it && it.system && LEGACY_SYSTEM[it.system]) it.system = LEGACY_SYSTEM[it.system];
+  return it;
+}
+
 /* ================= 数据 ================= */
 async function loadItems() {
   try {
     const r = await fetch('/api/items', { cache: 'no-store' });
     const d = await r.json();
-    S.items = d.items || [];
+    S.items = (d.items || []).map(normalizeItem);
   } catch (e) { S.items = []; toast('加载失败，检查网络', true); }
   render();
 }
@@ -427,35 +448,25 @@ drop.addEventListener('drop', e => addFiles([...e.dataTransfer.files]));
 /* ===== 文件名自动识别（选完文件就把分类填进表单，可手改） ===== */
 /* 关键词从具体到宽泛，先命中先用；英文/数字短码按词边界匹配，防止 est、doc 之类误伤 */
 const BRAND_RULES = [
-  ['江淮 骏铃/帅铃', ['骏铃', '帅铃', '康铃']],
-  ['江淮 格尔发', ['格尔发']],
-  ['江西五十铃 D-MAX', ['d-max', 'dmax', '江西五十铃']],
-  ['五十铃 mu-X', ['mu-x', 'mux']],
-  ['庆铃 五十铃', ['庆铃', '五十铃']],
-  ['福田 欧曼', ['欧曼', 'est', 'gtl']],
-  ['福田 奥铃/时代', ['奥铃', '祥菱', '时代']],
-  ['福田 拓陆者', ['拓陆者']],
-  ['一汽解放 J6/J7', ['解放', 'jh6', 'j6p', 'j6l', 'j6m', 'j7']],
-  ['东风天龙/天锦', ['天龙', '天锦']],
-  ['东风 多利卡', ['多利卡']],
-  ['中国重汽 豪沃/汕德卡', ['豪沃', 'howo', '汕德卡', '重汽', 't7h', 'c7h']],
-  ['陕汽 德龙', ['德龙', '陕汽']],
-  ['上汽红岩 杰狮', ['红岩', '杰狮']],
+  ['江西五十铃', ['江西五十铃', 'd-max', 'dmax', '瑞迈', '铃拓', 'mu-x']],
+  ['庆铃', ['庆铃', '五十铃', '4jb1', '4kh1', '4hk1']],
+  ['江淮JAC', ['江淮', '骏铃', '帅铃', '格尔发', '康铃', 'jac']],
+  ['江铃JMC', ['江铃', '顺达', '凯运', '域虎', '驭胜', 'jmc']],
+  ['福田戴姆勒', ['欧曼', '戴姆勒', 'auman', 'est', 'gtl']],
+  ['福田股份', ['奥铃', '祥菱', '时代', '拓陆者', '图雅诺', '福田']],
+  ['一汽解放', ['解放', 'jh6', 'j6p', 'j6l', 'j6m', 'j7', '一汽']],
+  ['东风商用车', ['东风商用车', '天龙', '天锦']],
+  ['东风股份', ['多利卡', '福瑞卡', '东风股份', '东风多利卡']],
+  ['东风柳汽', ['乘龙', '柳汽']],
+  ['中国重汽', ['重汽', '豪沃', 'howo', '汕德卡', 'sitrak', 't7h', 'c7h', 'mc07', 'mc11', 'mc13']],
+  ['陕汽', ['陕汽', '德龙', 'shacman']],
+  ['上汽红岩', ['红岩', '杰狮']],
   ['大运重卡', ['大运']],
-  ['徐工 汉风', ['汉风', '徐工']],
+  ['徐工', ['徐工', '汉风']],
   ['三一重卡', ['三一']],
-  ['江铃 顺达/凯运', ['顺达', '凯运']],
-  ['江铃 域虎', ['域虎']],
-  ['江铃 驭胜', ['驭胜']],
   ['南京依维柯', ['依维柯']],
-  ['上汽大通 V80/V90', ['大通', 'v80', 'v90']],
-  ['长城 炮/风骏', ['长城炮', '风骏', '长城']],
-  ['郑州日产 纳瓦拉', ['纳瓦拉', '郑州日产']],
-  ['哈弗 柴油版', ['哈弗']],
-  ['大众 柴油版', ['大众']],
-  ['奔驰 柴油版', ['奔驰', '斯宾特']],
-  ['宝马 柴油版', ['宝马']],
-  ['路虎 柴油版', ['路虎']],
+  ['上汽大通', ['大通', 'v80', 'v90']],
+  ['郑州日产', ['纳瓦拉', '郑州日产']],
   ['工程机械', ['挖掘机', '挖机', '装载机', '铲车', '压路机', '工程机械']],
   ['农机', ['拖拉机', '收割机', '农机', '播种机']]
 ];
@@ -480,9 +491,28 @@ const SYSTEM_RULES = [
   ['ADAS 驾驶辅助', ['adas', '自适应巡航', '车道', '雷达', '摄像头', '环视', '盲区']],
   ['新能源三电', ['三电', '动力电池', 'bms', '电机控制器', '高压系统']],
   ['仪表 / 防盗', ['仪表', '防盗', '钥匙匹配']],
-  ['发动机 EMS', ['ems', 'ecu', '发动机电控', '发动机电脑', 'edc']],
   ['车身 BCM', ['bcm', '车身控制', '中控锁', '车窗', '雨刮', '灯光']]
 ];
+/* 电控 ECU 品牌 + SCR（与侧栏/表单的 SYSTEMS 对齐） */
+const ECU_BRANDS = [
+  ['康明斯', ['康明斯', 'cummins', 'cm2150', 'cm2350', 'isg', 'isf', 'isde', 'qsb']],
+  ['博世', ['博世', 'bosch', 'edc17', 'edc7', 'edc16']],
+  ['德尔福', ['德尔福', 'delphi']],
+  ['潍柴自主', ['潍柴', 'weichai', 'wp10', 'wp12', 'wp13', 'wd615']],
+  ['玉柴自主', ['玉柴', 'yuchai', 'yc6', 'yc4']],
+  ['解放自主', ['解放自主', '锡柴', 'ca6dl']]
+];
+const SCR_MAP = { '康明斯': '康明斯 SCR', '玉柴自主': '玉柴 SCR', '解放自主': '解放 SCR', '博世': '博世 SCR' };
+
+function matchSystem(base) {
+  const hit = matchRule(base, SYSTEM_RULES);
+  if (hit) return hit;
+  const s = String(base).toLowerCase();
+  const brand = ECU_BRANDS.find(([, kws]) => kws.some(k => hasKw(s, k)));
+  if (!brand) return '';
+  if (/scr|尿素|adblue/.test(s) && SCR_MAP[brand[0]]) return SCR_MAP[brand[0]];
+  return brand[0] + ' ECU';
+}
 const AFTER_RULES = [
   ['SCR 尿素', ['scr', '尿素', 'adblue', '尿素泵', '尿素喷嘴', '尿素罐']],
   ['DPF 颗粒捕集', ['dpf', '颗粒捕集', '颗粒捕捉', '再生']],
@@ -528,7 +558,7 @@ function parseName(fileName) {
   const base = name.replace(/\.[^.]+$/, '');          // 先去扩展名，避免 .doc 被判成 DOC 催化器
   const brand = matchRule(base, BRAND_RULES);
   const engine = matchRule(base, ENGINE_RULES);
-  const system = matchRule(base, SYSTEM_RULES);
+  const system = matchSystem(base);
   const after = matchRule(base, AFTER_RULES);
   const kind = matchRule(base, KIND_RULES);
   const cm = base.match(/(?:^|[^A-Za-z])([PBCU])[-\s]?(\d{4})(?![0-9])/i);
