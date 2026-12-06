@@ -4,6 +4,5 @@
 .admin-key
 .dev.vars
 .wrangler/
-dist/
 node_modules/
 shots/

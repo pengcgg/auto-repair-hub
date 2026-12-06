@@ -2,6 +2,11 @@ name = "repair-hub"
 main = "dist/worker.js"
 compatibility_date = "2025-11-01"
 
+# 部署前自动把 src/* 内联打包成 dist/worker.js，
+# 这样无论 Cloudflare 的构建命令是空、npm run build 还是 wrangler deploy，都能产出入口文件。
+[build]
+command = "node build.mjs"
+
 [[r2_buckets]]
 binding = "BUCKET"
 bucket_name = "repair-hub"

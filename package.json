@@ -1,0 +1,19 @@
+{
+  "name": "auto-repair-hub",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "汽修资料库：文档上传、分类检索与在线查阅（Cloudflare Worker + R2）",
+  "scripts": {
+    "build": "node build.mjs",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "start": "node build.mjs && wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.42.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
