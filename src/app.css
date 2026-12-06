@@ -146,6 +146,7 @@ a{color:inherit;text-decoration:none}
 .tag{background:#111d28;border:1px solid #1e3346;color:#8fb3c9;border-radius:5px;padding:1px 7px;font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tag.code{font-family:ui-monospace,monospace;color:var(--warn);border-color:#4a3413;background:#241a09}
 .tag.brand{color:#a5d6ff;border-color:#1d3d57;background:#0d1d29}
+.tag.kind{color:#5eead4;border-color:#17494a;background:#082427}
 .cfoot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px dashed #1b2734;color:var(--dim);font-size:11px}
 .grid.list .card{display:flex;align-items:center;gap:12px;padding:9px 12px}
 .grid.list .cbody{margin:0;flex:1}

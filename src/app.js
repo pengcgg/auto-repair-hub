@@ -11,6 +11,8 @@ const SYSTEMS = ['发动机 EMS','变速箱 TCU','ABS / ESP','安全气囊 SRS',
 const AFTER = ['DPF 颗粒捕集','SCR 尿素','EGR 废气再循环','DOC 氧化催化','GPF / POC','NOx / 排温传感器','其他'];
 /* 柴油机机械本体 + 燃油/进排气 */
 const ENGINES = ['康明斯','潍柴','玉柴','云内动力','锡柴','徳国曼','道依茨','五十铃','重汽曼'];
+/* 资料类型：维修案例笔记 / 保险盒（保险丝·继电器）定义 */
+const KINDS = ['案例笔记','保险盒定义'];
 const CODEFAM = [
   {key:'P', label:'P 动力总成'},
   {key:'B', label:'B 车身'},
@@ -79,7 +81,7 @@ const CLIENT_ID = (() => {
 const S = {
   items: [],
   nav: 'all',
-  brand: null, engine: null, system: null, after: null, codefam: null,
+  brand: null, engine: null, system: null, after: null, kind: null, codefam: null,
   q: '',
   view: localStorage.getItem('rh_view') || 'grid',
   key: localStorage.getItem('rh_key') || '',
@@ -137,10 +139,11 @@ function filtered() {
   if (S.engine) arr = arr.filter(i => i.engine === S.engine);
   if (S.system) arr = arr.filter(i => i.system === S.system);
   if (S.after) arr = arr.filter(i => i.after === S.after);
+  if (S.kind) arr = arr.filter(i => i.kind === S.kind);
   if (S.codefam) arr = arr.filter(i => (i.code || '').toUpperCase().startsWith(S.codefam));
   if (q) {
     arr = arr.filter(i => {
-      const hay = [i.title, i.brand, i.series, i.year, i.engine, i.system, i.after, i.code, (i.tags || []).join(' '), i.note, i.fileName]
+      const hay = [i.title, i.brand, i.series, i.year, i.engine, i.system, i.after, i.kind, i.code, (i.tags || []).join(' '), i.note, i.fileName]
         .join(' ').toLowerCase();
       return q.split(/\s+/).every(w => hay.includes(w));
     });
@@ -150,12 +153,13 @@ function filtered() {
 
 /* ================= 侧栏 ================= */
 function buildTree() {
-  const counts = { brand: {}, engine: {}, system: {}, after: {}, code: {} };
+  const counts = { brand: {}, engine: {}, system: {}, after: {}, kind: {}, code: {} };
   S.items.forEach(i => {
     if (i.brand) counts.brand[i.brand] = (counts.brand[i.brand] || 0) + 1;
     if (i.engine) counts.engine[i.engine] = (counts.engine[i.engine] || 0) + 1;
     if (i.system) counts.system[i.system] = (counts.system[i.system] || 0) + 1;
     if (i.after) counts.after[i.after] = (counts.after[i.after] || 0) + 1;
+    if (i.kind) counts.kind[i.kind] = (counts.kind[i.kind] || 0) + 1;
     const c = (i.code || '').toUpperCase()[0];
     if (c) counts.code[c] = (counts.code[c] || 0) + 1;
   });
@@ -169,6 +173,7 @@ function buildTree() {
     { id: 'engine', title: '🔧 发动机品牌', list: ENGINES, count: counts.engine, cur: S.engine },
     { id: 'system', title: '⚡ 电控系统', list: SYSTEMS, count: counts.system, cur: S.system },
     { id: 'after', title: '💨 后处理系统', list: AFTER, count: counts.after, cur: S.after },
+    { id: 'kind', title: '📝 资料类型', list: KINDS, count: counts.kind, cur: S.kind },
     { id: 'codefam', title: '🔢 故障码分类', list: CODEFAM.map(c => c.label), count: { P: counts.code.P, B: counts.code.B, C: counts.code.C, U: counts.code.U }, cur: S.codefam && CODEFAM.find(c => c.key === S.codefam)?.label, keys: CODEFAM.map(c => c.key) }
   ];
 
@@ -208,14 +213,15 @@ function render() {
   const titles = { all: '全部资料', recent: '最近上传', mine: '我上传的' };
   let t = titles[S.nav] || '资料';
   if (S.brand) t = S.brand; if (S.engine) t = S.engine; if (S.system) t = S.system; if (S.after) t = S.after;
+  if (S.kind) t = S.kind;
   if (S.codefam) t = S.codefam + ' 类故障码';
   $('#title').textContent = S.q ? `搜索：${S.q}` : t;
-  $('#subtitle').textContent = S.q ? `命中 ${arr.length} 条` : '按车型 / 发动机 / 电控 / 后处理 / 故障码归类';
+  $('#subtitle').textContent = S.q ? `命中 ${arr.length} 条` : '按车型 / 发动机 / 电控 / 后处理 / 资料类型 / 故障码归类';
   $('#count').textContent = arr.length + ' 条';
 
   // 筛选 chips
   const chips = [];
-  [['brand', '车型'], ['engine', '发动机'], ['system', '系统'], ['after', '后处理'], ['codefam', '故障码']].forEach(([k, label]) => {
+  [['brand', '车型'], ['engine', '发动机'], ['system', '系统'], ['after', '后处理'], ['kind', '类型'], ['codefam', '故障码']].forEach(([k, label]) => {
     if (S[k]) {
       let v = S[k];
       if (k === 'codefam') v = CODEFAM.find(c => c.key === S[k])?.label || S[k];
@@ -238,6 +244,7 @@ function render() {
     const k = fileKind(i.fileName || '', i.fileType || '');
     const tags = [];
     if (i.brand) tags.push(`<span class="tag brand">${esc(i.brand)}</span>`);
+    if (i.kind) tags.push(`<span class="tag kind">${esc(i.kind)}</span>`);
     if (i.code) tags.push(`<span class="tag code">${esc(i.code)}</span>`);
     if (i.engine) tags.push(`<span class="tag">${esc(i.engine)}</span>`);
     if (i.system) tags.push(`<span class="tag">${esc(i.system)}</span>`);
@@ -293,7 +300,7 @@ function openDetail(id) {
 
   const rows = [
     ['柴油车型', it.brand], ['车系', it.series], ['年款', it.year],
-    ['发动机品牌', it.engine], ['电控系统', it.system], ['后处理', it.after], ['故障码', it.code],
+    ['发动机品牌', it.engine], ['电控系统', it.system], ['后处理', it.after], ['资料类型', it.kind], ['故障码', it.code],
     ['标签', (it.tags || []).join('、')], ['文件名', it.fileName], ['大小', fmtSize(it.size)],
     ['备注', it.note], ['上传', fmtDate(it.createdAt)]
   ].filter(r => r[1]);
@@ -488,6 +495,11 @@ const AFTER_RULES = [
   ['NOx / 排温传感器', ['nox', '氮氧', '氮氧化物', '排温']]
 ];
 const TYPE_TAGS = ['电路图', '原理图', '线束图', '针脚', '接线图', '维修手册', '拆装', '培训', '故障码', '数据流', '实测', '案例', '保养'];
+/* 资料类型识别：保险盒定义优先于案例笔记（文件名常写「XX车型保险盒定义」） */
+const KIND_RULES = [
+  ['保险盒定义', ['保险盒', '保险丝盒', '继电器盒', '保险丝', '继电器', 'fuse', 'relay']],
+  ['案例笔记', ['案例笔记', '维修案例', '故障案例', '案例', '笔记', '诊断记录', '维修记录', '检修记录', '排故', '疑难']]
+];
 
 function hasKw(hay, kw) {
   const s = String(hay).toLowerCase(), k = String(kw).toLowerCase();
@@ -521,6 +533,7 @@ function parseName(fileName) {
   const engine = matchRule(base, ENGINE_RULES);
   const system = matchRule(base, SYSTEM_RULES);
   const after = matchRule(base, AFTER_RULES);
+  const kind = matchRule(base, KIND_RULES);
   const cm = base.match(/(?:^|[^A-Za-z])([PBCU])[-\s]?(\d{4})(?![0-9])/i);
   const code = cm ? (cm[1] + cm[2]).toUpperCase() : '';
   const ym = base.match(/(20\d{2})\s*(?:款|年)/) || base.match(/[（(【[]\s*(20\d{2})\s*[)）】\]]/);
@@ -529,10 +542,10 @@ function parseName(fileName) {
   const em = base.match(/国[三四五六]|欧[四五]|[Ee]uro\s*[IVX]+/);
   if (em) tags.push(em[0].toUpperCase());
   TYPE_TAGS.forEach(t => { if (base.includes(t)) tags.push(t); });
-  return { brand, engine, system, after, code, year, series: guessSeries(base, brand), tags: [...new Set(tags)].slice(0, 6), title: base };
+  return { brand, engine, system, after, kind, code, year, series: guessSeries(base, brand), tags: [...new Set(tags)].slice(0, 6), title: base };
 }
 function summarize(p) {
-  return [p.brand, p.engine || p.system, p.after, p.code || p.series].filter(Boolean).slice(0, 3).join(' · ');
+  return [p.brand, p.engine || p.system, p.after, p.code || p.series, p.kind].filter(Boolean).slice(0, 3).join(' · ');
 }
 
 function setAuto(id, v) {
@@ -551,7 +564,7 @@ function autoFill() {
   if (!S.files.length) {
     hint.hidden = true;
     // 文件都删光了：把「自动填的」清掉，用户自己手填的留着
-    ['fTitle', 'fBrand', 'fSeries', 'fYear', 'fEngine', 'fSystem', 'fAfter', 'fCode', 'fTags'].forEach(id => {
+    ['fTitle', 'fBrand', 'fSeries', 'fYear', 'fEngine', 'fSystem', 'fAfter', 'fKind', 'fCode', 'fTags'].forEach(id => {
       const el = $('#' + id);
       if (el && el.dataset.auto === '1') {
         el.value = ''; delete el.dataset.auto;
@@ -573,13 +586,14 @@ function autoFill() {
   setAuto('fEngine', pick('engine'));
   setAuto('fSystem', pick('system'));
   setAuto('fAfter', pick('after'));
+  setAuto('fKind', pick('kind'));
   setAuto('fCode', pick('code'));
   setAuto('fYear', pick('year'));
   setAuto('fSeries', pick('series'));
   setAuto('fTitle', S.files.length === 1 ? parsed[0].title : '');
   if (S.files.length === 1 && tags.length) setAuto('fTags', tags.join(','));   // 多文件时标签各随各的，不合并
 
-  const bits = [pick('brand'), pick('engine') || pick('system'), pick('after'), pick('code') || pick('series')].filter(Boolean);
+  const bits = [pick('brand'), pick('engine') || pick('system'), pick('after'), pick('kind'), pick('code') || pick('series')].filter(Boolean);
   const multi = S.files.length > 1;
   const anyParsed = parsed.some(p => summarize(p));
   hint.hidden = false;
@@ -608,7 +622,7 @@ function renderFiles() {
 
 $('#ahReset').onclick = (e) => {
   e.stopPropagation();
-  ['fTitle', 'fBrand', 'fSeries', 'fYear', 'fEngine', 'fSystem', 'fAfter', 'fCode', 'fTags'].forEach(id => {
+  ['fTitle', 'fBrand', 'fSeries', 'fYear', 'fEngine', 'fSystem', 'fAfter', 'fKind', 'fCode', 'fTags'].forEach(id => {
     const el = $('#' + id);
     if (el) { delete el.dataset.manual; delete el.dataset.auto; }
   });
@@ -626,6 +640,7 @@ const PICKERS = {
   fEngine: { title: '发动机品牌', ph: '不指定', list: ENGINES },
   fSystem: { title: '电控系统', ph: '不指定', list: SYSTEMS },
   fAfter: { title: '后处理', ph: '不指定', list: AFTER },
+  fKind: { title: '资料类型', ph: '不指定', list: KINDS },
   codeSys: { title: '故障码系统', ph: '全部系统', list: ['P 动力总成', 'B 车身', 'C 底盘', 'U 网络通信'] }
 };
 
@@ -725,12 +740,12 @@ $('#btnDoUpload').onclick = async () => {
   const baseTitle = $('#fTitle').value.trim();
   const meta = {
     brand: $('#fBrand').value, series: $('#fSeries').value.trim(), year: $('#fYear').value.trim(),
-    engine: $('#fEngine').value, system: $('#fSystem').value, after: $('#fAfter').value, code: $('#fCode').value.trim().toUpperCase(),
+    engine: $('#fEngine').value, system: $('#fSystem').value, after: $('#fAfter').value, kind: $('#fKind').value, code: $('#fCode').value.trim().toUpperCase(),
     tags: $('#fTags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
     note: $('#fNote').value.trim(), owner: CLIENT_ID
   };
   // 表单里空着、用户也没手动清过的字段 → 用每个文件自己识别出的值
-  const FID = { brand: 'fBrand', series: 'fSeries', year: 'fYear', engine: 'fEngine', system: 'fSystem', after: 'fAfter', code: 'fCode', tags: 'fTags' };
+  const FID = { brand: 'fBrand', series: 'fSeries', year: 'fYear', engine: 'fEngine', system: 'fSystem', after: 'fAfter', kind: 'fKind', code: 'fCode', tags: 'fTags' };
   const manual = {};
   Object.keys(FID).forEach(k => { const el = $('#' + FID[k]); manual[k] = !!(el && el.dataset.manual === '1'); });
 
@@ -740,7 +755,7 @@ $('#btnDoUpload').onclick = async () => {
     const per = parseName(f.name);
     const title = baseTitle ? (S.files.length > 1 ? `${baseTitle} (${i + 1})` : baseTitle) : per.title;
     const m = { ...meta, title, fileName: f.name, fileType: f.type || '', size: f.size };
-    ['brand', 'engine', 'system', 'after', 'code', 'year', 'series'].forEach(k => {
+    ['brand', 'engine', 'system', 'after', 'kind', 'code', 'year', 'series'].forEach(k => {
       if (!m[k] && !manual[k]) m[k] = per[k] || '';
     });
     if (!manual.tags) m.tags = per.tags.slice(0, 6);
@@ -833,7 +848,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 $('#dFull').onclick = () => openViewer(S.cur);
-$$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.engine = S.system = S.after = S.codefam = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
+$$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.engine = S.system = S.after = S.kind = S.codefam = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
 $('#btnMenu').onclick = (e) => { e.stopPropagation(); $('#sidebar').classList.toggle('open'); };
 $('.main').addEventListener('click', (e) => { if (innerWidth <= 860 && !e.target.closest('.card')) $('#sidebar').classList.remove('open'); });
 $$('[data-view]').forEach(b => b.onclick = () => {
