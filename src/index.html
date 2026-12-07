@@ -37,6 +37,7 @@
       <a class="node" data-nav="all">📚 全部资料<em id="cAll">0</em></a>
       <a class="node" data-nav="recent">🕘 最近上传<em id="cRecent">0</em></a>
       <a class="node" data-nav="mine">⬆ 我上传的<em id="cMine">0</em></a>
+      <a class="node" id="sideCodes">🔧 故障码速查<em>SPN</em></a>
     </div>
     <div id="tree"></div>
     <div class="sidefoot">
@@ -186,17 +187,22 @@
       <button class="x" data-close="mCodes">✕</button>
     </div>
     <div class="modalbody">
+      <div class="codetabs">
+        <button type="button" class="ctab on" data-ctab="spn">商用车 SPN/FMI</button>
+        <button type="button" class="ctab" data-ctab="obd">OBD 通用码</button>
+      </div>
       <div class="codetop">
-        <input id="codeQ" placeholder="输入故障码或关键词，如 P2002 / DPF / 失火">
+        <input id="codeQ" placeholder="输入 SPN / 关键词，如 1761 / 尿素 / DPF / 增压">
         <div class="picker coder" data-picker>
           <input type="hidden" id="codeSys" value="">
           <button type="button" class="pickerbtn" aria-haspopup="listbox"><span class="ph">全部系统</span><i class="chev"></i></button>
         </div>
       </div>
+      <div id="codeMeta" class="codemeta"></div>
       <div id="codeList" class="codelist"></div>
     </div>
     <div class="modalfoot">
-      <span class="hint">内置常见码速查表，完整资料请上传到资料库。</span>
+      <span class="hint">数据源：传统商用车整车各系统故障码汇总表（55 个系统）。完整手册请上传到资料库。</span>
       <button class="btn primary" data-close="mCodes">关闭</button>
     </div>
   </div>

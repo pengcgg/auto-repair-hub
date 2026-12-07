@@ -71,6 +71,17 @@ export default {
         });
       }
 
+      /* 故障码数据库（独立数据文件，前端按需加载） */
+      if (p === '/codes.js') {
+        return new Response(CODES_SRC, {
+          headers: {
+            'content-type': 'application/javascript;charset=utf-8',
+            'cache-control': 'public, max-age=86400',
+            'etag': '"codes-v1"'
+          }
+        });
+      }
+
       /* 列表 */
       if (p === '/api/items' && req.method === 'GET') {
         const idx = await loadIndex(env);

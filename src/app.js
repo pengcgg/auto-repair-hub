@@ -17,57 +17,8 @@ const CODEFAM = [
   {key:'U', label:'U 网络通信'}
 ];
 
-const CODES = [
-  ['P0100','空气流量计(MAF)电路故障','P','线束/插头氧化、进气管漏气、MAF 脏污；先看进气数据流是否异常'],
-  ['P0101','空气流量计范围/性能异常','P','滤芯堵塞、进气泄漏、节气门积碳'],
-  ['P0113','进气温度传感器电路高','P','IAT 线断路或插头进水'],
-  ['P0121','节气门位置传感器性能','P','节气门积碳、踏板/节气门匹配、线束'],
-  ['P0171','混合气过稀(第1列)','P','真空泄漏、喷油嘴堵塞、油压不足、MAF 失准'],
-  ['P0172','混合气过浓(第1列)','P','喷油嘴滴漏、油压过高、EVAP 电磁阀常开'],
-  ['P0234','涡轮增压超增压','P','VGT 执行器卡滞、增压传感器、真空管路'],
-  ['P0299','涡轮增压不足','P','中冷漏气、增压阀、涡轮卡滞、增压管脱落'],
-  ['P0300','随机/多缸失火','P','火花塞、点火线圈、喷油嘴、气门密封、缸压'],
-  ['P0301','1 缸失火','P','该缸点火线圈/火花塞/喷油嘴/缸压'],
-  ['P0304','4 缸失火','P','同上，注意与 P0301 对比换件验证'],
-  ['P0335','曲轴位置传感器电路','P','传感器、信号轮、线束屏蔽层破损'],
-  ['P0340','凸轮轴位置传感器电路','P','正时错位、传感器、VVT 油路'],
-  ['P0401','EGR 流量不足','P','EGR 阀积碳卡滞、通道堵塞'],
-  ['P0402','EGR 流量过大','P','EGR 阀关不严、真空控制阀'],
-  ['P0420','三元催化效率低于阈值','P','氧传感器老化、催化器中毒、排气泄漏'],
-  ['P0442','蒸发排放系统小泄漏','P','油箱盖密封、碳罐管接头'],
-  ['P0455','蒸发排放系统大泄漏','P','加油管、碳罐管路脱落'],
-  ['P0500','车速传感器故障','P','ABS 轮速信号、车速传感器、线束'],
-  ['P0505','怠速控制系统故障','P','节气门积碳、怠速马达、匹配'],
-  ['P0606','控制模块处理器故障','P','ECU 供电搭铁、刷写记录、ECU 本体'],
-  ['P0700','变速箱控制系统故障','P','读 TCU 子码，先看供电与搭铁'],
-  ['P0741','变矩器离合器滑动过大','P','油液劣化、阀体、TCC 电磁阀'],
-  ['P2002','DPF 效率低于阈值','P','压差传感器、DPF 堵塞/破裂、再生条件不满足'],
-  ['P2003','DPF 效率(第2列)','P','同上，注意区分压差管路接反'],
-  ['P203B','尿素液位传感器电路','P','液位传感器、尿素泵供电'],
-  ['P204F','SCR 尿素系统性能','P','尿素品质、喷嘴结晶、NOx 传感器'],
-  ['P2080','排气温度传感器范围','P','排温传感器、线束、DPF 前后温度对比'],
-  ['P20EE','SCR NOx 转化效率低','P','尿素浓度、喷射量、NOx 传感器、催化器老化'],
-  ['P242F','DPF 灰分累积过多','P','需拆洗/更换 DPF，检查机油消耗'],
-  ['P2458','DPF 再生持续时间异常','P','再生温度不足、压差传感器、喷油器'],
-  ['P2463','DPF 碳载量超限','P','强制再生或拆洗，排查短路程工况'],
-  ['P2563','涡轮增压控制位置传感器','P','VGT 执行器、连杆卡滞'],
-  ['B1000','车身控制模块内部故障','B','BCM 供电、搭铁、模块编程'],
-  ['B1318','蓄电池电压低','B','发电机输出、电瓶健康、搭铁点'],
-  ['B1600','钥匙识别失败/防盗未通过','B','钥匙芯片、防盗线圈、匹配流程'],
-  ['B2601','大灯自动调节/传感器','B','水平传感器、车身高度传感器支架'],
-  ['C0035','左前轮速传感器电路','C','轮速传感器、齿圈、线束'],
-  ['C0040','右前轮速传感器电路','C','同上'],
-  ['C0050','右后轮速传感器电路','C','同上，注意后桥线束走向'],
-  ['C0110','ABS 泵电机电路','C','泵电机、模块供电、搭铁'],
-  ['C1201','ESP 系统故障(关联发动机)','C','先处理发动机侧故障码再复检'],
-  ['U0100','与 ECM/PCM 通信丢失','U','CAN 高/低线、ECM 供电、终端电阻'],
-  ['U0101','与 TCM 通信丢失','U','CAN 网络、TCM 供电'],
-  ['U0121','与 ABS 控制模块通信丢失','U','CAN 线、ABS 供电保险'],
-  ['U0126','与转向角传感器通信丢失','U','SAS 供电、CAN 分支'],
-  ['U0140','与 BCM 通信丢失','U','BCM 供电、网关'],
-  ['U0155','与仪表通信丢失','U','网关、CAN 总线短路'],
-  ['U1000','CAN 通信总线故障','U','测终端电阻(约60Ω)、逐段断线排查']
-];
+/* 故障码数据统一放在 codes.js（独立数据文件），本文件只负责查询与渲染 */
+
 
 /* ================= 状态 ================= */
 const CLIENT_ID = (() => {
@@ -697,7 +648,9 @@ function pkPlace(btn) {
 function openPicker(cfg, cur, btn, cb) {
   const pk = $('#pk'), list = $('#pkList');
   $('#pkTitle').textContent = cfg.title;
-  const opts = [{ v: '', label: cfg.ph }].concat(cfg.list.map(x => ({ v: x, label: x })));
+  const opts = [{ v: '', label: cfg.ph }].concat(
+    cfg.list.map(x => (typeof x === 'string' ? { v: x, label: x } : x))
+  );
   list.innerHTML = opts.map(o =>
     `<button type="button" class="pkitem${o.v === cur ? ' on' : ''}" data-v="${esc(o.v)}">${esc(o.label)}</button>`).join('');
   list.querySelectorAll('.pkitem').forEach(it => {
@@ -843,22 +796,149 @@ $('#btnSaveAuth').onclick = async () => {
   } else { $('#authStatus').textContent = '密钥不对'; }
 };
 
-/* ================= 故障码速查 ================= */
-function renderCodes() {
-  const q = $('#codeQ').value.trim().toLowerCase();
-  const sys = $('#codeSys').value;
-  const list = CODES.filter(c => {
-    if (sys && c[2] + ' 动力总成' !== sys && !(sys.startsWith(c[2]) && sys.includes({ P: '动力', B: '车身', C: '底盘', U: '网络' }[c[2]]))) return false;
-    if (!q) return true;
-    return (c[0] + ' ' + c[1] + ' ' + c[3]).toLowerCase().includes(q);
+/* ================= 故障码速查 =================
+ * 数据在独立文件 codes.js（/codes.js），点开速查时才加载。
+ */
+const CT = { tab: 'spn', sys: '', q: '', max: 200 };
+let CODE_DB = null, CODE_DB_P = null;
+
+function loadCodeDb() {
+  if (CODE_DB) return Promise.resolve(CODE_DB);
+  if (CODE_DB_P) return CODE_DB_P;
+  CODE_DB_P = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = '/codes.js';
+    s.async = true;
+    s.onload = () => {
+      if (typeof SPN_CODES === 'undefined' || typeof CODES === 'undefined') {
+        CODE_DB_P = null; return rej(new Error('数据格式不对'));
+      }
+      CODE_DB = { groups: CODE_GROUPS, systems: CODE_SYSTEMS, spn: SPN_CODES, obd: CODES };
+      fillSysPicker();
+      res(CODE_DB);
+    };
+    s.onerror = () => { CODE_DB_P = null; rej(new Error('数据加载失败')); };
+    document.head.appendChild(s);
   });
-  $('#codeList').innerHTML = list.map(c => `
-    <div class="coderow"><div class="codekey">${c[0]}</div>
-    <div class="codebody"><b>${esc(c[1])}</b><p>${esc(c[3])}</p></div></div>`).join('') || '<div class="hint" style="padding:20px;text-align:center">没找到，换个码或关键词</div>';
+  return CODE_DB_P;
 }
-$('#btnCodes').onclick = () => { $('#mCodes').hidden = false; renderCodes(); };
-$('#codeQ').oninput = renderCodes;
+
+function fillSysPicker() {
+  if (!CODE_DB) return false;
+  PICKERS.codeSys.list = CODE_DB.systems.map((x, i) => ({ v: String(i), label: x[1] + ' · ' + x[0] }));
+  const p = $('#codeSys').closest('.picker');
+  if (p && p._sync) p._sync();
+  return true;
+}
+
+function renderCodes() {
+  const box = $('#codeList'), meta = $('#codeMeta');
+  if (!CODE_DB) {
+    box.innerHTML = '<div class="hint" style="padding:26px;text-align:center">正在加载故障码库…</div>';
+    meta.textContent = '';
+    return;
+  }
+  const q = ($('#codeQ').value || '').trim().toLowerCase();
+  CT.sys = $('#codeSys').value || '';
+
+  if (CT.tab === 'obd') {
+    const list = CODE_DB.obd.filter(c => {
+      if (CT.sys && c[2] !== CT.sys) return false;
+      if (!q) return true;
+      return (c[0] + ' ' + c[1] + ' ' + c[3]).toLowerCase().includes(q);
+    });
+    meta.textContent = list.length
+      ? `OBD 通用码　匹配 ${list.length} 条`
+      : (/^\d{2,7}$/.test(q) ? 'OBD 码表里没这条，切到「商用车 SPN/FMI」按 SPN 查' : '匹配 0 条，换个码或关键词试试');
+    box.innerHTML = list.slice(0, CT.max).map(c => `
+      <div class="coderow"><div class="codekey">${esc(c[0])}</div>
+      <div class="codebody"><b>${esc(c[1])}</b><p>${esc(c[3])}</p></div></div>`).join('')
+      || '<div class="hint" style="padding:20px;text-align:center">没找到，换个码或关键词</div>';
+    return;
+  }
+
+  const words = q ? q.split(/\s+/).filter(Boolean) : [];
+  const numOnly = /^\d{1,7}$/.test(q);
+  const hayOf = (c) => {
+    const sys = (CODE_DB.systems[c[4]] || ['', ''])[0];
+    return (c[0] + ' ' + c[1] + ' ' + (c[2] || '') + ' ' + (c[5] || '') + ' ' + sys + ' ' + (c[6] || '') + ' ' + (c[7] || '')).toLowerCase();
+  };
+  const collect = (test) => {
+    const got = []; let n = 0;
+    for (let i = 0; i < CODE_DB.spn.length; i++) {
+      const c = CODE_DB.spn[i];
+      if (CT.sys !== '' && c[4] !== +CT.sys) continue;
+      if (!test(c)) continue;
+      n++;
+      if (got.length < CT.max) got.push(c);
+    }
+    return { got, n };
+  };
+  let res;
+  if (!q) res = collect(() => true);
+  else if (numOnly) {
+    res = collect(c => String(c[0]).indexOf(q) === 0);
+    if (!res.n) res = collect(c => hayOf(c).indexOf(q) >= 0);   // SPN 前缀没中，回退全文
+  } else {
+    res = collect(c => { const h = hayOf(c); return words.every(w => h.indexOf(w) >= 0); });
+  }
+  const out = res.got, total = res.n;
+
+  meta.textContent = total
+    ? `商用车 SPN/FMI　匹配 ${total} 条${total > CT.max ? `，显示前 ${CT.max} 条，加关键词或选系统缩小范围` : ''}`
+    : (/^[PBCU]\d{3,5}$/i.test(q) ? '这是 OBD 码，切到「OBD 通用码」标签查' : '匹配 0 条，换个 SPN 编号或关键词试试');
+
+  box.innerHTML = out.length ? out.map(c => {
+    const sys = (CODE_DB.systems[c[4]] || ['', ''])[0];
+    const lv = c[3] ? `<i class="lv lv${c[3]}">${c[3]} 级</i>` : '';
+    const det = [];
+    if (c[6]) det.push(`<details class="codedet"><summary>🔧 维修建议</summary><p>${esc(c[6])}</p></details>`);
+    if (c[7]) det.push(`<details class="codedet"><summary>❓ 可能原因</summary><p>${esc(c[7])}</p></details>`);
+    if (c[8]) det.push(`<details class="codedet"><summary>EN</summary><p>${esc(c[8])}</p></details>`);
+    return `<div class="coderow spn">
+      <div class="codekey"><b>${c[0]}</b><span>FMI ${c[1]}</span></div>
+      <div class="codebody"><b>${esc(c[2])}</b>
+        <p class="codemeta2">${esc(sys)}${lv}</p>
+        ${det.join('')}
+      </div></div>`;
+  }).join('') : '<div class="hint" style="padding:20px;text-align:center">没找到，换个 SPN、关键词或系统</div>';
+}
+
+function paintCodeTabs() {
+  $$('.ctab').forEach(b => b.classList.toggle('on', b.dataset.ctab === CT.tab));
+  const obd = CT.tab === 'obd';
+  $('#codeQ').placeholder = obd ? '输入故障码或关键词，如 P2002 / DPF / 失火'
+    : '输入 SPN / 关键词，如 1761 / 尿素 / DPF / 增压';
+  const wrap = $('#codeSys').closest('.picker');
+  if (wrap) wrap.style.display = '';
+  if (CODE_DB) {
+    PICKERS.codeSys.ph = obd ? '全部故障码族' : '全部系统';
+    PICKERS.codeSys.list = obd
+      ? [{ v: 'P', label: 'P 动力总成' }, { v: 'B', label: 'B 车身' }, { v: 'C', label: 'C 底盘' }, { v: 'U', label: 'U 网络通信' }]
+      : CODE_DB.systems.map((x, i) => ({ v: String(i), label: x[1] + ' · ' + x[0] }));
+    $('#codeSys').value = ''; CT.sys = '';
+    if (wrap && wrap._sync) wrap._sync();
+  }
+  renderCodes();
+}
+
+$('#sideCodes').onclick = () => {
+  $('#btnCodes').click();
+  if (innerWidth <= 860) $('#sidebar').classList.remove('open');
+};
+
+$('#btnCodes').onclick = () => {
+  $('#mCodes').hidden = false;
+  paintCodeTabs();
+  loadCodeDb().then(renderCodes).catch(() => {
+    $('#codeList').innerHTML = '<div class="hint" style="padding:26px;text-align:center">故障码库没加载出来，关掉重试一次</div>';
+  });
+};
+$$('.ctab').forEach(b => b.onclick = () => { CT.tab = b.dataset.ctab; CT.sys = ''; $('#codeQ').value = ''; $('#codeSys').value = ''; paintCodeTabs(); });
+let _ct = null;
+$('#codeQ').oninput = () => { clearTimeout(_ct); _ct = setTimeout(renderCodes, 160); };
 $('#codeSys').onchange = renderCodes;
+
 
 /* ================= 事件绑定 ================= */
 $('#q').oninput = (e) => { S.q = e.target.value; render(); };
