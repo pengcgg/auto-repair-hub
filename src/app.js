@@ -802,24 +802,34 @@ $('#btnSaveAuth').onclick = async () => {
 const CT = { tab: 'spn', sys: '', q: '', max: 200 };
 let CODE_DB = null, CODE_DB_P = null;
 
+function loadOne(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true;
+    s.onload = () => res(true);
+    s.onerror = () => rej(new Error(src));
+    document.head.appendChild(s);
+  });
+}
+
 function loadCodeDb() {
   if (CODE_DB) return Promise.resolve(CODE_DB);
   if (CODE_DB_P) return CODE_DB_P;
-  CODE_DB_P = new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = '/codes.js';
-    s.async = true;
-    s.onload = () => {
+  CODE_DB_P = loadOne('/codes.js')
+    .then(() => loadOne('/fc-codes.js').catch(() => null))
+    .then(() => {
       if (typeof SPN_CODES === 'undefined' || typeof CODES === 'undefined') {
-        CODE_DB_P = null; return rej(new Error('数据格式不对'));
+        CODE_DB_P = null; throw new Error('数据格式不对');
       }
-      CODE_DB = { groups: CODE_GROUPS, systems: CODE_SYSTEMS, spn: SPN_CODES, obd: CODES };
+      CODE_DB = {
+        groups: CODE_GROUPS, systems: CODE_SYSTEMS, spn: SPN_CODES, obd: CODES,
+        fc: typeof FC_CODES === 'undefined' ? [] : FC_CODES,
+        fcparts: typeof FC_PARTS === 'undefined' ? [] : FC_PARTS
+      };
       fillSysPicker();
-      res(CODE_DB);
-    };
-    s.onerror = () => { CODE_DB_P = null; rej(new Error('数据加载失败')); };
-    document.head.appendChild(s);
-  });
+      return CODE_DB;
+    })
+    .catch((e) => { CODE_DB_P = null; throw e; });
   return CODE_DB_P;
 }
 
@@ -831,6 +841,28 @@ function fillSysPicker() {
   return true;
 }
 
+function fcRow(c) {
+  const fc = c[0], spn = c[1], fmi = c[2], desc = c[3], part = c[4], rows = c[5] || [], rel = c[6] || [];
+  const stepHtml = rows.map((r) => `<li>
+      <i>${esc(r[0] || '检查')}</i>
+      <p>${esc(r[1] || '')}</p>
+      ${r[2] ? `<p class="fcstd">检查标准：${esc(r[2])}</p>` : ''}
+    </li>`).join('');
+  const det = rows.length
+    ? `<details class="codedet"><summary>🛠 诊断步骤（${rows.length} 步）</summary><ol class="fcsteps">${stepHtml}</ol></details>`
+    : '';
+  const relHtml = rel.length
+    ? `<p class="fcrel">关联码：${rel.map(n => `<button type="button" class="fclink" data-fc="FC${n}">FC${n}</button>`).join(' ')}</p>`
+    : '';
+  const tag = part ? `<i class="fcpart">${esc(part)}</i>` : '<i class="fcpart">国六后处理</i>';
+  return `<div class="coderow spn fc">
+    <div class="codekey"><b>${esc(fc)}</b>${spn ? `<span>SPN ${spn} · FMI ${fmi}</span>` : ''}</div>
+    <div class="codebody"><b>${esc(desc)}</b>
+      <p class="codemeta2">${tag}</p>
+      ${det}${relHtml}
+    </div></div>`;
+}
+
 function renderCodes() {
   const box = $('#codeList'), meta = $('#codeMeta');
   if (!CODE_DB) {
@@ -840,6 +872,24 @@ function renderCodes() {
   }
   const q = ($('#codeQ').value || '').trim().toLowerCase();
   CT.sys = $('#codeSys').value || '';
+
+  if (CT.tab === 'cummins') {
+    const list = CODE_DB.fc || [];
+    const words = q ? q.split(/\s+/).filter(Boolean) : [];
+    const hits = list.filter(c => {
+      if (CT.sys && c[4] !== CT.sys) return false;
+      if (!q) return true;
+      const h = (c[0] + ' ' + (c[1] || '') + ' ' + (c[2] || '') + ' ' + (c[3] || '') + ' ' + (c[4] || '')).toLowerCase();
+      return words.every(w => h.indexOf(w) >= 0);
+    });
+    meta.textContent = list.length
+      ? `康明斯国六 FC 码　匹配 ${hits.length} / ${list.length} 条`
+      : 'FC 资料库没加载出来，关掉重试一次';
+    box.innerHTML = hits.length
+      ? hits.slice(0, CT.max).map(fcRow).join('')
+      : (/^\d{1,7}$/.test(q) ? '没找到这条 FC 码，试试带 FC 前缀，或换部件名（尿素泵 / NOx / EGTS）' : '匹配 0 条，换个码或关键词试试');
+    return;
+  }
 
   if (CT.tab === 'obd') {
     const list = CODE_DB.obd.filter(c => {
@@ -888,7 +938,12 @@ function renderCodes() {
     ? `商用车 SPN/FMI　匹配 ${total} 条${total > CT.max ? `，显示前 ${CT.max} 条，加关键词或选系统缩小范围` : ''}`
     : (/^[PBCU]\d{3,5}$/i.test(q) ? '这是 OBD 码，切到「OBD 通用码」标签查' : '匹配 0 条，换个 SPN 编号或关键词试试');
 
-  box.innerHTML = out.length ? out.map(c => {
+  const fcQ = /^(?:fc)?(\d{1,6})$/i.exec(q);
+  const fcHits = (q && fcQ)
+    ? (CODE_DB.fc || []).filter(c => c[0].toLowerCase() === 'fc' + fcQ[1])
+    : [];
+
+  box.innerHTML = fcHits.map(fcRow).join('') + (out.length ? out.map(c => {
     const sys = (CODE_DB.systems[c[4]] || ['', ''])[0];
     const lv = c[3] ? `<i class="lv lv${c[3]}">${c[3]} 级</i>` : '';
     const det = [];
@@ -901,21 +956,25 @@ function renderCodes() {
         <p class="codemeta2">${esc(sys)}${lv}</p>
         ${det.join('')}
       </div></div>`;
-  }).join('') : '<div class="hint" style="padding:20px;text-align:center">没找到，换个 SPN、关键词或系统</div>';
+  }).join('') : (fcHits.length ? '' : '<div class="hint" style="padding:20px;text-align:center">没找到，换个 SPN、关键词或系统</div>'));
 }
 
 function paintCodeTabs() {
   $$('.ctab').forEach(b => b.classList.toggle('on', b.dataset.ctab === CT.tab));
   const obd = CT.tab === 'obd';
+  const cum = CT.tab === 'cummins';
   $('#codeQ').placeholder = obd ? '输入故障码或关键词，如 P2002 / DPF / 失火'
+    : cum ? '输入 FC 码或关键词，如 FC1668 / 尿素泵 / NOx'
     : '输入 SPN / 关键词，如 1761 / 尿素 / DPF / 增压';
   const wrap = $('#codeSys').closest('.picker');
   if (wrap) wrap.style.display = '';
   if (CODE_DB) {
-    PICKERS.codeSys.ph = obd ? '全部故障码族' : '全部系统';
+    PICKERS.codeSys.ph = obd ? '全部故障码族' : cum ? '全部部件' : '全部系统';
     PICKERS.codeSys.list = obd
       ? [{ v: 'P', label: 'P 动力总成' }, { v: 'B', label: 'B 车身' }, { v: 'C', label: 'C 底盘' }, { v: 'U', label: 'U 网络通信' }]
-      : CODE_DB.systems.map((x, i) => ({ v: String(i), label: x[1] + ' · ' + x[0] }));
+      : cum
+        ? (CODE_DB.fcparts.length ? CODE_DB.fcparts : ['尿素泵', '尿素喷嘴', 'UQS', 'NOx', 'EGTS', '压差传感器']).map(p => ({ v: p, label: p }))
+        : CODE_DB.systems.map((x, i) => ({ v: String(i), label: x[1] + ' · ' + x[0] }));
     $('#codeSys').value = ''; CT.sys = '';
     if (wrap && wrap._sync) wrap._sync();
   }
@@ -935,6 +994,13 @@ $('#btnCodes').onclick = () => {
   });
 };
 $$('.ctab').forEach(b => b.onclick = () => { CT.tab = b.dataset.ctab; CT.sys = ''; $('#codeQ').value = ''; $('#codeSys').value = ''; paintCodeTabs(); });
+$('#codeList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fc]');
+  if (!b) return;
+  CT.tab = 'cummins';
+  $('#codeQ').value = b.dataset.fc;
+  paintCodeTabs();
+});
 let _ct = null;
 $('#codeQ').oninput = () => { clearTimeout(_ct); _ct = setTimeout(renderCodes, 160); };
 $('#codeSys').onchange = renderCodes;

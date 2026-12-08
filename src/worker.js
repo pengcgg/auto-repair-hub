@@ -82,6 +82,17 @@ export default {
         });
       }
 
+      /* 康明斯 FC 码库（独立数据文件，前端按需加载） */
+      if (p === '/fc-codes.js') {
+        return new Response(FC_SRC, {
+          headers: {
+            'content-type': 'application/javascript;charset=utf-8',
+            'cache-control': 'public, max-age=86400',
+            'etag': '"fc-v1"'
+          }
+        });
+      }
+
       /* 列表 */
       if (p === '/api/items' && req.method === 'GET') {
         const idx = await loadIndex(env);
