@@ -31,7 +31,7 @@ const MODELS = {
 };
 const ALL_MODELS = Object.keys(MODELS).reduce((a, b) => a.concat(MODELS[b].map(m => ({ v: m, label: b + ' · ' + m }))), []);
 const SYSTEMS = ['康明斯 ECU','博世 ECU','德尔福 ECU','潍柴自主 ECU','玉柴自主 ECU','解放自主 ECU','玉柴 SCR','解放 SCR','康明斯 SCR','博世 SCR','变速箱 TCU','ABS / ESP','安全气囊 SRS','车身 BCM','空调 HVAC','网关 / CAN','ADAS 驾驶辅助','新能源三电','仪表 / 防盗','其他'];
-const AFTER = ['DPF 颗粒捕集','SCR 尿素','EGR 废气再循环','DOC 氧化催化','GPF / POC','NOx / 排温传感器','其他'];
+const AFTER = ['康明斯 ACM','玉柴三立','威孚力达','潍柴自主','博世','东风','其他'];
 /* 柴油机机械本体 + 燃油/进排气 */
 const ENGINES = ['康明斯','潍柴','玉柴','云内动力','锡柴','徳国曼','道依茨','五十铃','重汽曼'];
 /* 资料类型：维修案例笔记 / 保险盒（保险丝·继电器）定义 */
