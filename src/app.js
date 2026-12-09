@@ -89,10 +89,30 @@ function fileKind(name, type) {
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'heic'].includes(e)) return { k: 'img', icon: '🖼' };
   if (['mp4', 'mov', 'avi', 'mkv', 'webm', 'flv'].includes(e)) return { k: 'vid', icon: '🎬' };
   if (['zip', 'rar', '7z', 'tar', 'gz'].includes(e)) return { k: 'zip', icon: '🗜' };
-  if (['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv'].includes(e)) return { k: 'doc', icon: '📄' };
+  if (['dwg', 'dxf'].includes(e)) return { k: 'cad', icon: '📐' };
+  if (['doc', 'docx', 'rtf', 'odt'].includes(e)) return { k: 'word', icon: '📄' };
+  if (['xls', 'xlsx', 'csv', 'ods'].includes(e)) return { k: 'sheet', icon: '📊' };
+  if (['ppt', 'pptx', 'odp'].includes(e)) return { k: 'slide', icon: '📽' };
   if (['txt', 'md', 'json', 'xml', 'log', 'ini'].includes(e)) return { k: 'doc', icon: '📝' };
   return { k: 'other', icon: '📎' };
 }
+
+/* 查阅引擎按需加载：第一次打开某类文件才去取，之后浏览器自己缓存 */
+const _kitP = {};
+function loadKit(name) {
+  if (_kitP[name]) return _kitP[name];
+  const src = name === 'cad' ? '/assets/js/cad-viewer.js' : '/assets/js/doc-viewer.js';
+  _kitP[name] = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => { _kitP[name] = null; reject(new Error('引擎加载失败')); };
+    document.head.appendChild(s);
+  });
+  return _kitP[name];
+}
+
 
 /* 旧分类值 → 新分类值（历史资料自动归位，不改存储） */
 const LEGACY_BRAND = {
@@ -394,7 +414,11 @@ function openDetail(id) {
     else if (k.k === 'pdf') pv = '<div class="pdfholder" id="dPdf"></div>';
     else if (k.k === 'vid') pv = `<video src="${url}" controls playsinline></video>`;
     else if (k.k === 'aud') pv = `<audio src="${url}" controls style="width:90%"></audio>`;
-    else if (k.k === 'doc' && /\.(txt|md|json|xml|log|ini|csv)$/i.test(it.fileName)) pv = `<pre id="dPre">加载中…</pre>`;
+    else if (k.k === 'cad') pv = '<canvas id="dCad" class="cadthumb"></canvas>';
+    else if (k.k === 'word') pv = '<div class="docbox" id="dDoc"><div class="pvloading"><i class="spin"></i><span>正在排版…</span></div></div>';
+    else if (k.k === 'sheet') pv = '<div class="docbox" id="dSheet"><div class="pvloading"><i class="spin"></i><span>正在读表格…</span></div></div>';
+    else if (k.k === 'slide') pv = '<div class="docbox" id="dSlide"><div class="pvloading"><i class="spin"></i><span>正在打开幻灯片…</span></div></div>';
+    else if (k.k === 'doc' && /\.(txt|md|json|xml|log|ini)$/i.test(it.fileName)) pv = `<pre id="dPre">加载中…</pre>`;
     else pv = `<div class="no">${k.icon} 这类文件不能在线预览<br>点下面「下载文件」看</div>`;
   }
   const pvBox = $('#dPreview');
@@ -408,7 +432,7 @@ function openDetail(id) {
     }
     const fb = $('#pvFull');
     if (fb) fb.onclick = (e) => { e.stopPropagation(); openViewer(it); };
-    pvBox.querySelectorAll('img').forEach(im => { im.onclick = () => openViewer(it); });
+    pvBox.querySelectorAll('img,#dCad').forEach(im => { im.onclick = () => openViewer(it); });
   }
   if ($('#dPre')) {
     fetch(url).then(r => r.text()).then(t => { $('#dPre').textContent = t.slice(0, 200000); }).catch(() => { $('#dPre').textContent = '读取失败'; });
@@ -426,6 +450,86 @@ function openDetail(id) {
   dl.href = it.fileName ? url + '?dl=1' : '#';
   dl.style.display = it.fileName ? '' : 'none';
   $('#mDetail').hidden = false;
+
+  /* 弹窗显示之后再量尺寸，否则拿到的是 0 */
+  if (it.fileName) {
+    requestAnimationFrame(() => {
+      if (k.k === 'cad') paintDetailCad(url);
+      else if (k.k === 'word') paintDetailDoc(url);
+      else if (k.k === 'sheet') paintDetailSheet(url);
+      else if (k.k === 'slide') paintDetailSlide(url);
+    });
+  }
+}
+
+/* ---------- 详情里的四种在线预览 ---------- */
+async function paintDetailCad(url) {
+  const cv = $('#dCad');
+  if (!cv) return;
+  try {
+    await loadKit('cad');
+    const scene = await window.CAD.open(url);
+    if (!cv.isConnected) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(220, cv.clientWidth || 300);
+    const h = Math.round(Math.min(320, Math.max(170, w * 0.58)));
+    cv.style.height = h + 'px';
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    window.CAD.render(ctx, w, h, scene, window.CAD.fitView(scene.box, w, h), { dark: true });
+    const note = document.createElement('div');
+    note.className = 'pvnote';
+    note.textContent = '线路图整图预览 · 点「全屏查阅」可放大拖动看细节';
+    $('#dPreview').appendChild(note);
+  } catch (e) {
+    if (cv.isConnected) cv.outerHTML = '<div class="no">这张图纸解析不了<br><span style="font-size:12px;opacity:.7">可能是加密或特殊版本，点下面「下载文件」用 CAD 软件打开</span></div>';
+  }
+}
+
+async function paintDetailDoc(url) {
+  const box = $('#dDoc');
+  if (!box) return;
+  try {
+    await loadKit('doc');
+    await window.DOCVIEW.renderDocx(url, box);
+    if (!box.isConnected) return;
+    const note = document.createElement('div');
+    note.className = 'pvnote';
+    note.textContent = '点「全屏查阅」看完整文档';
+    $('#dPreview').appendChild(note);
+  } catch (e) {
+    if (box.isConnected) box.innerHTML = '<div class="no">这份文档渲染不了<br><span style="font-size:12px;opacity:.7">可能是老版 .doc 格式，点下面「下载文件」用 Office 打开</span></div>';
+  }
+}
+
+async function paintDetailSheet(url) {
+  const box = $('#dSheet');
+  if (!box) return;
+  try {
+    await loadKit('doc');
+    await window.DOCVIEW.renderSheet(url, box);
+    if (!box.isConnected) return;
+  } catch (e) {
+    if (box.isConnected) box.innerHTML = '<div class="no">这个表格读不出来<br><span style="font-size:12px;opacity:.7">点下面「下载文件」用 Excel 打开</span></div>';
+  }
+}
+
+async function paintDetailSlide(url) {
+  const box = $('#dSlide');
+  if (!box) return;
+  try {
+    await loadKit('doc');
+    await window.DOCVIEW.renderPptx(url, box);
+    if (!box.isConnected) return;
+    const note = document.createElement('div');
+    note.className = 'pvnote';
+    note.textContent = '点「全屏查阅」看完整幻灯片';
+    $('#dPreview').appendChild(note);
+  } catch (e) {
+    if (box.isConnected) box.innerHTML = '<div class="no">这份幻灯片渲染不了<br><span style="font-size:12px;opacity:.7">点下面「下载文件」用 PowerPoint 打开</span></div>';
+  }
 }
 
 /* ================= PDF：按需渲染（不再把几十 MB 丢给 iframe） ================= */
@@ -674,12 +778,18 @@ function paintViewer() {
   body.className = 'vbody';
 
   $('#vZoom').hidden = k.k !== 'pdf';
+  if (VW._cad && VW._cad.destroy) { try { VW._cad.destroy(); } catch (e) { } }
+  VW._cad = null;
   if (k.k === 'img') {
     body.classList.add('canzoom');
     body.innerHTML = `<img src="${url}" alt="${esc(it.title || '')}">` + LOADER;
     watchLoad('#vBody img');
   } else if (k.k === 'pdf') {
     paintViewerPdf(url, body, it);
+  } else if (k.k === 'cad') {
+    paintViewerCad(url, body, it);
+  } else if (k.k === 'word' || k.k === 'sheet' || k.k === 'slide') {
+    paintViewerDoc(k.k, url, body, it);
   } else if (k.k === 'vid') {
     body.innerHTML = `<video src="${url}" controls playsinline preload="metadata"></video>` + LOADER;
     watchLoad('#vBody video');
@@ -699,10 +809,72 @@ function paintViewer() {
 function closeViewer() {
   if (VW._io) { try { VW._io.disconnect(); } catch { } VW._io = null; }
   if (VW._ioFar) { try { VW._ioFar.disconnect(); } catch { } VW._ioFar = null; }
+  if (VW._cad && VW._cad.destroy) { try { VW._cad.destroy(); } catch { } }
+  VW._cad = null;
   $('#viewer').hidden = true;
   $('#vBody').innerHTML = '';
   $('#vBody').className = 'vbody';
   document.documentElement.classList.remove('vlock');
+}
+
+/* ---------- 全屏：CAD 图纸 ---------- */
+async function paintViewerCad(url, body, it) {
+  body.className = 'vbody cadmode';
+  body.innerHTML = '<div class="vload" id="vLoad">正在解析图纸…</div>'
+    + '<canvas id="vCad"></canvas>'
+    + '<div class="cadtools">'
+    + '<button type="button" data-z="in">＋</button>'
+    + '<button type="button" data-z="out">－</button>'
+    + '<button type="button" data-z="fit">适应</button>'
+    + '</div>';
+  const cv = $('#vCad');
+  const tools = body.querySelector('.cadtools');
+  if (tools) {
+    tools.onclick = (e) => {
+      const b = e.target.closest('button');
+      if (!b || !VW._cad) return;
+      e.stopPropagation();
+      if (b.dataset.z === 'in') VW._cad.zoomIn();
+      else if (b.dataset.z === 'out') VW._cad.zoomOut();
+      else VW._cad.fit();
+    };
+  }
+  try {
+    await loadKit('cad');
+    const scene = await window.CAD.open(url);
+    if (!cv || !cv.isConnected) return;
+    VW._cad = window.CAD.attach(cv, scene, { dark: true });
+    const l = $('#vLoad');
+    if (l) l.classList.add('gone');
+  } catch (e) {
+    if (cv && cv.isConnected) {
+      body.innerHTML = '<div class="vno">这张图纸解析不了<br><span style="font-size:12px;opacity:.7">可能是加密版本或新版格式，点右上角 ⤓ 下载后用 CAD 软件打开</span></div>';
+    }
+  }
+}
+
+/* ---------- 全屏：Word / Excel / PPT ---------- */
+async function paintViewerDoc(kind, url, body, it) {
+  body.className = 'vbody docmode';
+  body.innerHTML = '<div class="vload" id="vLoad">正在打开…</div>';
+  const host = document.createElement('div');
+  host.className = 'docfull';
+  host.id = 'vDoc';
+  body.appendChild(host);
+  try {
+    await loadKit('doc');
+    if (kind === 'word') await window.DOCVIEW.renderDocx(url, host);
+    else if (kind === 'sheet') await window.DOCVIEW.renderSheet(url, host);
+    else await window.DOCVIEW.renderPptx(url, host);
+    const l = $('#vLoad');
+    if (l) l.classList.add('gone');
+  } catch (e) {
+    if (host.isConnected) {
+      host.innerHTML = '<div class="vno">这个文件渲染不了<br><span style="font-size:12px;opacity:.7">点右上角 ⤓ 下载后用 Office 打开</span></div>';
+    }
+    const l = $('#vLoad');
+    if (l) l.classList.add('gone');
+  }
 }
 
 $('#vClose').onclick = closeViewer;

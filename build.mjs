@@ -46,6 +46,15 @@ const PDFJS_WORKER_SRC = ${JSON.stringify(pdfWorker)};
 ${worker}`;
 
 writeFileSync(join(dist, 'worker.js'), out);
+
+/* 查阅引擎（CAD 图纸 / Word / Excel / PPT）不内联进 worker.js——
+   它们跟 WASM 一起走静态资源目录，避免把主脚本撑爆 */
+const cadViewer = readFileSync(join(src, 'cad-viewer.js'), 'utf8');
+const docViewer = readFileSync(join(src, 'doc-viewer.js'), 'utf8');
+const pubJs = join(root, 'public/assets/js');
+if (!existsSync(pubJs)) mkdirSync(pubJs, { recursive: true });
+writeFileSync(join(pubJs, 'cad-viewer.js'), cadViewer);
+writeFileSync(join(pubJs, 'doc-viewer.js'), docViewer);
 writeFileSync(join(dist, 'codes.js'), codes);
 writeFileSync(join(dist, 'fc-codes.js'), fcCodes);
 writeFileSync(join(dist, 'bosch-codes.js'), boschCodes);
@@ -57,6 +66,7 @@ if (pdfWorker) writeFileSync(join(cache, 'pdf.worker.min.js'), pdfWorker);
 
 const kb = (n) => (n / 1024).toFixed(1) + ' KB';
 console.log(`built dist/worker.js   ${kb(out.length)}  (html ${kb(html.length)}, codes ${kb(codes.length)}, fc ${kb(fcCodes.length)}, bosch ${kb(boschCodes.length)}, pdfjs ${kb(pdfMain.length + pdfWorker.length)})`);
+console.log(`built public/assets/js/{cad,doc}-viewer.js`);
 console.log(`built dist/codes.js    ${kb(codes.length)}`);
 console.log(`built dist/fc-codes.js ${kb(fcCodes.length)}`);
 console.log(`built dist/bosch-codes.js ${kb(boschCodes.length)}`);

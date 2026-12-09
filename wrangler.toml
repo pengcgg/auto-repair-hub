@@ -11,5 +11,11 @@ command = "node build.mjs"
 binding = "BUCKET"
 bucket_name = "repair-hub"
 
+# 查阅引擎（DWG 的 WASM、文档渲染库）走静态资源，
+# 不进 worker 主脚本，主脚本才能稳定在免费版大小限制内
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
 [observability]
 enabled = true

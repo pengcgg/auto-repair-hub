@@ -60,3 +60,38 @@
 - 16 项全过：四标签切换、默认列表、P0403（15 条）、P0403-12 精确、
   「P0403 12」空格写法、闪码 354（13 条）、尿素（156 条）、EGR（79 条）、
   不存在 P 码给提示、分类下拉 20 类、其余三个标签页未受影响、手机端无横向溢出。
+
+## 2026-12-10 · DWG 图纸 / Word / Excel / PPT 在线查阅
+
+**问题**：详情弹窗只有 PDF / 图片 / 视频 / 文本四类走预览，DWG 和 Office 文档一律落到
+「这类文件不能在线预览」，只能下载。
+
+**做法**
+- `src/cad-viewer.js`（新）：浏览器内 DWG 解析 + canvas 渲染
+  - WASM 版 libredwg（`public/assets/cad/`）解 DWG → 实体数据库，自研摊平成 线/折线/圆弧/填充/文字 五类图元
+  - 不用「转 SVG」方案：那份 3.9MB 的整车线路图转出来 17.8MB、10.8 万个 DOM 节点，手机必卡
+  - 渲染按视口裁剪 + 同色线段合并成一个 path，实测全图 23ms、放大后 20~30ms
+  - 支持 INSERT 块展开（缩放/旋转/阵列）、LWPOLYLINE bulge 圆弧、SPLINE/ELLIPSE/HATCH/SOLID、TEXT/MTEXT 中文与旋转、ACI 索引色（256 随层）
+  - 小字号（<4.5px）自动不画，省性能也省得糊成一片
+  - 交互：拖拽平移、滚轮/双指捏合缩放、双击放大、＋－适应三个按钮
+- `src/doc-viewer.js`（新）：文档渲染，库全部按需加载
+  - docx → docx-preview（`ignoreWidth:true` 跟随容器宽，手机上不横向溢出）
+  - xlsx/csv → SheetJS，表格 + 多工作表切换，大表截断前 800 行 × 60 列并提示
+  - pptx → pptx-preview **单页模式**（`mode:'slide'` + `renderSingleSlide`）：一页 DOM 约 800KB、切页 2ms；list 模式 28 页会铺 24MB DOM，手机上顶不住
+- `src/app.js`：`fileKind()` 拆出 cad / word / sheet / slide 四类；详情预览 + 全屏查阅各加四条支路；引擎用 `loadKit()` 按需加载
+- `src/app.css`：新增 CAD / 表格 / 幻灯片 / 文档容器样式（含手机断点）
+- `wrangler.toml`：新增 `[assets] directory = "./public"`——WASM 7.7MB 不能内联进 Worker（免费版 3MB）
+- `build.mjs`：构建时把两个引擎同步到 `public/assets/js/`
+
+**验收（本地 mock + 真浏览器，桌面 1280×900 / 手机 390×844）**
+- DWG 3.9MB：解析 2.1s，全图渲染 23ms，放大渲染 20~30ms；中文标注、电气符号、标题栏都正确
+- Word 1.7MB：详情 540px 滚动区，全屏文档高 10992px，中文排版正常
+- PPT 6.5MB / 28 页：单页切换 2ms，翻页正常
+- Excel：2 个工作表切换、252 个单元格正常
+- 手机端四类均无横向溢出（docW === win === 390）
+- 回归：PDF 预览、故障码速查（BOSCH P0403 → 15 条）未受影响，控制台零报错
+
+**已知**
+- 老版 `.doc` / `.xls`（二进制格式）不能保真渲染，走「下载后用 Office 打开」提示
+- DWG 加密/特殊版本可能解析失败，会让用户下载用 CAD 软件开
+- 首次打开 DWG 要拉 7.7MB 的 WASM（Cloudflare 会 brotli 压缩，实际约 2MB，之后走浏览器缓存）
