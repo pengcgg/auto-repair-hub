@@ -407,6 +407,7 @@ body.lock{overflow:hidden}
   padding:7px 11px;font-size:12.5px;cursor:pointer;text-decoration:none;white-space:nowrap;line-height:1;
 }
 .vbtn:hover{border-color:var(--acc);color:#fff;background:#152430}
+.vbtn[hidden]{display:none}
 .vbtn:disabled{opacity:.35;cursor:not-allowed}
 .vbtn:disabled:hover{border-color:#22323f;background:#101a24;color:#c8d8e8}
 .vbtn.xbtn{font-size:15px;padding:7px 12px}
@@ -482,3 +483,27 @@ html.vlock,html.vlock body{overflow:hidden!important}
 .fitem .fmain{flex:1;min-width:0}
 .fitem .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fitem .fauto{color:#6f93a8;font-size:10.5px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ===== PDF 预览（pdf.js canvas 渲染） ===== */
+.preview .pdfholder{width:100%;height:clamp(280px,72vh,720px);display:flex;align-items:center;justify-content:center;position:relative;background:#080c11;overflow:hidden;padding:34px 12px 34px;box-sizing:border-box}
+.preview .pdfthumb{max-width:100%;max-height:100%;width:auto;height:auto;background:#fff;cursor:zoom-in;box-shadow:0 4px 18px rgba(0,0,0,.45);display:block}
+.preview .pvpages{position:absolute;left:10px;top:10px;background:rgba(6,12,18,.86);border:1px solid #22323f;color:#a9c2d6;border-radius:7px;padding:4px 9px;font-size:11.5px;pointer-events:none}
+.preview .pvpages b{color:var(--acc);font-weight:600}
+.pvloading{display:flex;flex-direction:column;align-items:center;gap:12px;color:#8ba0b3;font-size:12.5px}
+.spin{width:22px;height:22px;border:2px solid #22323f;border-top-color:var(--acc);border-radius:50%;animation:spn .8s linear infinite;display:block}
+@keyframes spn{to{transform:rotate(360deg)}}
+
+/* 全屏查阅 PDF */
+.vbody.pdfmode{display:block;padding:6px 6px 0;background:#0a1118;overflow-x:auto}
+.pdfwrap{width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;gap:8px;padding-bottom:10px}
+.pdfpage{width:100%;max-width:100%;background:#fff;border-radius:2px;box-shadow:0 3px 14px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.pdfpage canvas{display:block;max-width:100%;height:auto}
+.pdferr{color:#8ba0b3;font-size:12.5px;padding:24px}
+.vbody.pdfzoom .pdfwrap{align-items:flex-start}
+.vbody.pdfzoom .pdfpage{width:auto;max-width:none;align-items:flex-start}
+.vbody.pdfzoom .pdfpage canvas{max-width:none}
+@media (max-width:760px){
+  .preview .pdfholder{height:clamp(240px,56vh,470px);padding:32px 8px 30px}
+  .preview .pvpages{font-size:10.5px;padding:3px 7px}
+  .vbody.pdfmode{padding:4px 4px 0}
+}

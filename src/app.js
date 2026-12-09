@@ -390,8 +390,8 @@ function openDetail(id) {
   const url = `/api/file/${it.id}`;
   let pv = '<div class="no">这份资料没有附件，只有文字记录</div>';
   if (it.fileName) {
-    if (k.k === 'img') pv = `<img src="${url}" alt="">`;
-    else if (k.k === 'pdf') pv = `<iframe src="${url}" title="pdf"></iframe>`;
+    if (k.k === 'img') pv = `<img src="${url}" alt="" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'no',textContent:'图片加载失败，点下面「下载」看原图'}))">`;
+    else if (k.k === 'pdf') pv = '<div class="pdfholder" id="dPdf"></div>';
     else if (k.k === 'vid') pv = `<video src="${url}" controls playsinline></video>`;
     else if (k.k === 'aud') pv = `<audio src="${url}" controls style="width:90%"></audio>`;
     else if (k.k === 'doc' && /\.(txt|md|json|xml|log|ini|csv)$/i.test(it.fileName)) pv = `<pre id="dPre">加载中…</pre>`;
@@ -401,7 +401,11 @@ function openDetail(id) {
   pvBox.className = 'preview' + (it.fileName ? ' clickable' : '');
   pvBox.innerHTML = (it.fileName ? '<button class="pvfull" id="pvFull">⛶ 全屏查阅</button>' : '') + pv;
   if (it.fileName) {
-    if (k.k === 'pdf') pvBox.insertAdjacentHTML('beforeend', '<div class="pvnote">画面太小？点右上角「全屏查阅」</div>');
+    if (k.k === 'pdf') {
+      pvBox.insertAdjacentHTML('beforeend', '<div class="pvnote">电路图字小，点「全屏查阅」放大看</div>');
+      const h = $('#dPdf');
+      if (h) renderPdfPreview(url, h, it);
+    }
     const fb = $('#pvFull');
     if (fb) fb.onclick = (e) => { e.stopPropagation(); openViewer(it); };
     pvBox.querySelectorAll('img').forEach(im => { im.onclick = () => openViewer(it); });
@@ -423,6 +427,201 @@ function openDetail(id) {
   dl.style.display = it.fileName ? '' : 'none';
   $('#mDetail').hidden = false;
 }
+
+/* ================= PDF：按需渲染（不再把几十 MB 丢给 iframe） ================= */
+/* 说明：手机内嵌 iframe 打开 13~28MB 的电路图 PDF，要整份下完才出画面，
+   表现就是长时间白屏。这里改用自托管的 pdf.js，只取需要的片段（range），
+   首屏几十 KB 就能出图，全屏查阅也按页懒渲染。 */
+let _pdfLibPromise = null;
+function loadPdfLib() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (_pdfLibPromise) return _pdfLibPromise;
+  _pdfLibPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = '/vendor/pdf.min.js';
+    s.async = true;
+    s.onload = () => {
+      const lib = window.pdfjsLib;
+      if (!lib) return reject(new Error('pdf lib missing'));
+      try { lib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.js'; } catch (e) { }
+      resolve(lib);
+    };
+    s.onerror = () => reject(new Error('pdf lib load fail'));
+    document.head.appendChild(s);
+  });
+  return _pdfLibPromise;
+}
+
+const _pdfTasks = new Map();
+function getPdfDoc(url) {
+  const hit = _pdfTasks.get(url);
+  if (hit) return hit;
+  const p = loadPdfLib()
+    .then(lib => lib.getDocument({
+      url,
+      disableAutoFetch: true,      // 不预取整份：翻到哪取到哪
+      disableStream: true,         // 关掉流式整份抓取，只按 range 取片段
+      rangeChunkSize: 262144,
+      isEvalSupported: false
+    }).promise)
+    .catch(err => { _pdfTasks.delete(url); throw err; });
+  _pdfTasks.set(url, p);
+  /* 最多留 2 份在内存，避免连开大文件把内存撑爆 */
+  if (_pdfTasks.size > 2) {
+    const oldest = _pdfTasks.keys().next().value;
+    const old = _pdfTasks.get(oldest);
+    _pdfTasks.delete(oldest);
+    if (old && oldest !== url) old.then(d => d.destroy && d.destroy()).catch(() => { });
+  }
+  return p;
+}
+
+/* 详情弹窗里的首页缩略 */
+async function renderPdfPreview(url, box, it) {
+  const token = (box._pvToken = (box._pvToken || 0) + 1);
+  box.innerHTML = '<div class="pvloading"><i class="spin"></i><span>正在打开 PDF…</span></div>';
+  try {
+    const pdf = await getPdfDoc(url);
+    if (box._pvToken !== token) return;
+    const page = await pdf.getPage(1);
+    const w = Math.max(240, (box.clientWidth || 320) - 26);
+    const vp1 = page.getViewport({ scale: 1 });
+    const scale = Math.min(3, w / vp1.width);
+    const vp = page.getViewport({ scale });
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(vp.width);
+    cv.height = Math.round(vp.height);
+    cv.className = 'pdfthumb';
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    if (box._pvToken !== token) return;
+    box.innerHTML = '';
+    box.appendChild(cv);
+    const badge = document.createElement('div');
+    badge.className = 'pvpages';
+    badge.innerHTML = `第 <b>1</b> / ${pdf.numPages} 页 · 点图放大`;
+    box.appendChild(badge);
+    cv.onclick = () => openViewer(it);
+  } catch (e) {
+    if (box._pvToken !== token) return;
+    box.innerHTML = '<div class="no">PDF 渲染失败，可以先用系统方式打开<br>'
+      + `<a class="btn ghost" style="margin-top:10px;display:inline-block" href="${url}" target="_blank" rel="noopener">系统打开</a>`
+      + '<br><span style="font-size:11.5px;opacity:.72">或点下面「下载」存到本地看</span></div>';
+  }
+}
+
+/* 全屏查阅：缩放档位（1 = 适应宽度） */
+const VZ = { zoom: +(localStorage.getItem('rh_pdfzoom') || 1) };
+const ZOOM_STEPS = [1, 1.5, 2, 3];
+
+function paintViewerPdf(url, body, it) {
+  body.className = 'vbody pdfmode';
+  body.innerHTML = '<div class="vload" id="vLoad">正在打开 PDF…</div><div class="pdfwrap" id="pdfWrap"></div>';
+  const wrap = $('#pdfWrap');
+  const vLoad = $('#vLoad');
+  const zoomBtn = $('#vZoom');
+  if (zoomBtn) {
+    zoomBtn.hidden = false;
+    zoomBtn.textContent = VZ.zoom === 1 ? '适应宽度' : Math.round(VZ.zoom * 100) + '%';
+  }
+
+  getPdfDoc(url).then(pdf => {
+    if (!wrap.isConnected) return;
+    const availW = () => Math.max(240, wrap.clientWidth - 12);
+    const pagesEl = [];
+    let io = null, ioFar = null;
+
+    const build = async () => {
+      const first = await pdf.getPage(1);
+      const v0 = first.getViewport({ scale: 1 });
+      const r0 = v0.height / v0.width;
+      wrap.innerHTML = '';
+      pagesEl.length = 0;
+      for (let n = 1; n <= pdf.numPages; n++) {
+        const d = document.createElement('div');
+        d.className = 'pdfpage';
+        d.dataset.p = String(n);
+        d.dataset.h = String(Math.round(availW() * r0 * VZ.zoom));
+        d.style.height = d.dataset.h + 'px';
+        wrap.appendChild(d);
+        pagesEl.push(d);
+      }
+      wrap.classList.toggle('pdfzoom', VZ.zoom > 1);
+      body.classList.toggle('pdfzoom', VZ.zoom > 1);
+      if (io) io.disconnect();
+      io = new IntersectionObserver(entries => {
+        entries.forEach(en => { if (en.isIntersecting) renderPage(en.target); });
+      }, { root: body, rootMargin: '800px 0px' });
+      pagesEl.forEach(el => io.observe(el));
+      /* 滚远的页把画布收掉：113 页全留 canvas 会把手机内存吃光 */
+      if (ioFar) ioFar.disconnect();
+      ioFar = new IntersectionObserver(entries => {
+        entries.forEach(en => {
+          const el = en.target;
+          if (!en.isIntersecting && el.dataset.done === '1') {
+            el.innerHTML = '';
+            el.style.height = (el.dataset.h || '320') + 'px';
+            el.dataset.done = '0';
+          }
+        });
+      }, { root: body, rootMargin: '2400px 0px' });
+      pagesEl.forEach(el => ioFar.observe(el));
+      VW._io = io; VW._ioFar = ioFar;
+      if (vLoad) vLoad.classList.add('gone');
+    };
+
+    const renderPage = async (el) => {
+      if (el.dataset.done === '1' || el.dataset.busy === '1') return;
+      el.dataset.busy = '1';
+      const n = +el.dataset.p;
+      try {
+        const page = await pdf.getPage(n);
+        const vp1 = page.getViewport({ scale: 1 });
+        const cssScale = (availW() / vp1.width) * VZ.zoom;
+        const vp = page.getViewport({ scale: cssScale });
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(vp.width * dpr);
+        cv.height = Math.round(vp.height * dpr);
+        cv.style.width = Math.round(vp.width) + 'px';
+        cv.style.height = Math.round(vp.height) + 'px';
+        const ctx = cv.getContext('2d');
+        await page.render({
+          canvasContext: ctx,
+          viewport: vp,
+          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null
+        }).promise;
+        el.style.height = '';
+        el.innerHTML = '';
+        el.appendChild(cv);
+        el.dataset.done = '1';
+      } catch (e) {
+        el.innerHTML = `<div class="pdferr">第 ${n} 页渲染失败</div>`;
+        el.dataset.done = '1';
+      }
+      el.dataset.busy = '0';
+    };
+
+    build();
+
+    /* 缩放：重排后重绘（保持阅读位置大致不变） */
+    if (zoomBtn) {
+      zoomBtn.onclick = () => {
+        const i = ZOOM_STEPS.indexOf(VZ.zoom);
+        VZ.zoom = ZOOM_STEPS[(i + 1) % ZOOM_STEPS.length];
+        localStorage.setItem('rh_pdfzoom', String(VZ.zoom));
+        zoomBtn.textContent = VZ.zoom === 1 ? '适应宽度' : Math.round(VZ.zoom * 100) + '%';
+        const ratio = body.scrollTop / Math.max(1, body.scrollHeight);
+        build().then(() => { body.scrollTop = ratio * body.scrollHeight; });
+      };
+    }
+  }).catch(() => {
+    if (!wrap.isConnected) return;
+    if (vLoad) vLoad.classList.add('gone');
+    wrap.innerHTML = '<div class="vno">这份 PDF 打不开<br>可能文件损坏，点右上角 ⤓ 下载后用本地阅读器查看</div>';
+  });
+}
+/* ===== PDF 渲染结束 ===== */
+
 
 /* ================= 全屏查阅 ================= */
 const VW = { list: [], idx: -1, font: +(localStorage.getItem('rh_font') || 0) };
@@ -474,13 +673,13 @@ function paintViewer() {
   $('#vFont').hidden = !isText;
   body.className = 'vbody';
 
+  $('#vZoom').hidden = k.k !== 'pdf';
   if (k.k === 'img') {
     body.classList.add('canzoom');
     body.innerHTML = `<img src="${url}" alt="${esc(it.title || '')}">` + LOADER;
     watchLoad('#vBody img');
   } else if (k.k === 'pdf') {
-    body.innerHTML = `<iframe src="${url}#view=FitH" title="PDF"></iframe>` + LOADER;
-    watchLoad('#vBody iframe');
+    paintViewerPdf(url, body, it);
   } else if (k.k === 'vid') {
     body.innerHTML = `<video src="${url}" controls playsinline preload="metadata"></video>` + LOADER;
     watchLoad('#vBody video');
@@ -498,6 +697,8 @@ function paintViewer() {
 }
 
 function closeViewer() {
+  if (VW._io) { try { VW._io.disconnect(); } catch { } VW._io = null; }
+  if (VW._ioFar) { try { VW._ioFar.disconnect(); } catch { } VW._ioFar = null; }
   $('#viewer').hidden = true;
   $('#vBody').innerHTML = '';
   $('#vBody').className = 'vbody';

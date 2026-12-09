@@ -19,20 +19,66 @@ function withLock(fn) {
   return p;
 }
 
+/* 索引内存缓存：同 isolate 内 15 秒复用，省掉每次预览都先去 R2 读一遍索引的往返 */
+const IDX_TTL = 15000;
+let _idxCache = null;
+let _idxInflight = null;
+
 async function loadIndex(env) {
-  const obj = await env.BUCKET.get(INDEX_KEY);
-  if (!obj) return { version: 1, items: [] };
-  try {
-    const d = JSON.parse(await obj.text());
-    if (!Array.isArray(d.items)) d.items = [];
-    return d;
-  } catch { return { version: 1, items: [] }; }
+  const now = Date.now();
+  if (_idxCache && now - _idxCache.at < IDX_TTL) return _idxCache.data;
+  if (_idxInflight) return _idxInflight;
+  _idxInflight = (async () => {
+    try {
+      const obj = await env.BUCKET.get(INDEX_KEY);
+      let d = { version: 1, items: [] };
+      if (obj) {
+        try {
+          d = JSON.parse(await obj.text());
+          if (!Array.isArray(d.items)) d.items = [];
+        } catch { d = { version: 1, items: [] }; }
+      }
+      _idxCache = { at: Date.now(), data: d };
+      return d;
+    } finally { _idxInflight = null; }
+  })();
+  return _idxInflight;
 }
 
+/* 写索引后同步刷新内存缓存，避免读到旧数据 */
 async function saveIndex(env, idx) {
   await env.BUCKET.put(INDEX_KEY, JSON.stringify(idx), {
     httpMetadata: { contentType: 'application/json' }
   });
+  _idxCache = { at: Date.now(), data: idx };
+}
+
+/* 文件版本戳：文件被覆盖后 etag 跟着变，避免手机一直吃旧缓存 */
+function stampOf(item) {
+  const t = item.updatedAt || item.createdAt || 0;
+  const n = Number(new Date(t));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/* ---------- Range 解析（R2 只认 {offset,length}，不能直接透传 Headers） ---------- */
+function parseRange(h, size) {
+  if (!h) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(h).trim());
+  if (!m) return null;                       // 多段 range 不支持 → 回落整份
+  const [, s, e] = m;
+  if (s === '' && e === '') return null;
+  let start, end;
+  if (s === '') {                            // bytes=-500 末 N 字节
+    const n = parseInt(e, 10);
+    if (!n) return null;
+    start = Math.max(0, size - n);
+    end = size - 1;
+  } else {
+    start = parseInt(s, 10);
+    end = e === '' ? size - 1 : Math.min(parseInt(e, 10), size - 1);
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) return { bad: true };
+  return { start, end, length: end - start + 1 };
 }
 
 /* ---------- 鉴权 ---------- */
@@ -95,6 +141,20 @@ export default {
             'content-type': 'application/javascript;charset=utf-8',
             'cache-control': 'public, max-age=3600',
             'etag': etagOf(FC_SRC, 'fc')
+          }
+        });
+      }
+
+      /* PDF 渲染引擎（自托管，避免依赖外部 CDN；长缓存） */
+      if (p === '/vendor/pdf.min.js' || p === '/vendor/pdf.worker.min.js') {
+        const isWorker = p.endsWith('worker.min.js');
+        const bodyStr = isWorker ? PDFJS_WORKER_SRC : PDFJS_SRC;
+        if (!bodyStr) return new Response('// 未内置', { status: 404, headers: { 'content-type': 'application/javascript' } });
+        return new Response(bodyStr, {
+          headers: {
+            'content-type': 'application/javascript;charset=utf-8',
+            'cache-control': 'public, max-age=31536000, immutable',
+            'etag': etagOf(bodyStr, isWorker ? 'pdfw' : 'pdf')
           }
         });
       }
@@ -167,31 +227,63 @@ export default {
       /* 文件读取 / 下载 */
       if (p.startsWith('/api/file/')) {
         const id = p.slice('/api/file/'.length);
+        const isDl = !!url.searchParams.get('dl');
         const idx = await loadIndex(env);
         const item = idx.items.find(x => x.id === id);
         if (!item || !item.key) return new Response('没找到', { status: 404 });
 
-        const range = req.headers.get('range');
-        const obj = await env.BUCKET.get(item.key, range ? { range: req.headers } : undefined);
-        if (!obj) return new Response('文件不在了', { status: 404 });
+        const ct = item.fileType || 'application/octet-stream';
+        const base = new Headers({
+          'content-type': ct,
+          'accept-ranges': 'bytes',
+          'cache-control': 'public, max-age=86400'
+        });
+        base.set('content-disposition', disp(isDl ? 'attachment' : 'inline', item.fileName || 'file'));
 
-        const headers = new Headers();
-        headers.set('content-type', item.fileType || obj.httpMetadata?.contentType || 'application/octet-stream');
-        headers.set('accept-ranges', 'bytes');
-        headers.set('etag', obj.httpEtag);
-        headers.set('cache-control', 'public, max-age=3600');
-        if (url.searchParams.get('dl')) headers.set('content-disposition', disp('attachment', item.fileName || 'file'));
-        else headers.set('content-disposition', disp('inline', item.fileName || 'file'));
-
-        if (range && obj.range) {
-          const start = obj.range.offset || 0;
-          const len = obj.range.length ?? (obj.size - start);
-          headers.set('content-range', `bytes ${start}-${start + len - 1}/${obj.size}`);
-          headers.set('content-length', String(len));
-          return new Response(req.method === 'HEAD' ? null : obj.body, { status: 206, headers });
+        /* HEAD：只读元数据，不拉内容 */
+        if (req.method === 'HEAD') {
+          const h = await env.BUCKET.head(item.key);
+          if (!h) return new Response('文件不在了', { status: 404 });
+          base.set('etag', `"${id}-${h.size}-${stampOf(item)}"`);
+          base.set('content-length', String(h.size));
+          return new Response(null, { status: 200, headers: base });
         }
-        headers.set('content-length', String(obj.size));
-        return new Response(req.method === 'HEAD' ? null : obj.body, { status: 200, headers });
+
+        /* 尺寸：优先索引记录，异常回退 head */
+        let size = Number(item.size) || 0;
+        if (!size) {
+          const h = await env.BUCKET.head(item.key);
+          if (!h) return new Response('文件不在了', { status: 404 });
+          size = h.size;
+        }
+        const etag = `"${id}-${size}-${stampOf(item)}"`;
+        base.set('etag', etag);
+
+        /* 协商缓存：二次打开几乎零流量 */
+        if (req.headers.get('if-none-match') === etag) {
+          return new Response(null, { status: 304, headers: base });
+        }
+
+        /* 关键修复：Range 必须翻译成 R2 认的 {offset,length}。
+           以前直接透传 Headers，R2 忽略后返回整份文件 —— 手机打开 13MB 电路图
+           PDF 就得等下完整个包，于是长期白屏。 */
+        const rg = parseRange(req.headers.get('range'), size);
+        if (rg && rg.bad) {
+          base.set('content-range', `bytes */${size}`);
+          return new Response(null, { status: 416, headers: base });
+        }
+        if (rg) {
+          const obj = await env.BUCKET.get(item.key, { range: { offset: rg.start, length: rg.length } });
+          if (!obj) return new Response('文件不在了', { status: 404 });
+          base.set('content-range', `bytes ${rg.start}-${rg.start + rg.length - 1}/${size}`);
+          base.set('content-length', String(rg.length));
+          return new Response(obj.body, { status: 206, headers: base });
+        }
+
+        const obj = await env.BUCKET.get(item.key);
+        if (!obj) return new Response('文件不在了', { status: 404 });
+        base.set('content-length', String(obj.size ?? size));
+        return new Response(obj.body, { status: 200, headers: base });
       }
 
       return json({ error: 'not found' }, 404);

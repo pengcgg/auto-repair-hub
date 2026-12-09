@@ -11,7 +11,8 @@
     "start": "node build.mjs && wrangler dev"
   },
   "devDependencies": {
-    "wrangler": "^4.42.0"
+    "wrangler": "^4.42.0",
+    "pdfjs-dist": "^3.11.174"
   },
   "engines": {
     "node": ">=20"
