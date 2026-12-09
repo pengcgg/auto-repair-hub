@@ -97,8 +97,22 @@ a{color:inherit;text-decoration:none}
 .grp.open .car{transform:rotate(90deg)}
 .grphead b{font-weight:600}
 .grphead em{margin-left:auto;font-style:normal;color:var(--dim);font-size:11px}
-.grpbody{display:none;padding-left:4px;max-height:242px;overflow-y:auto}
+.grpbody{display:none;padding-left:4px;max-height:min(52vh,420px);overflow-y:auto}
 .grp.open .grpbody{display:block}
+/* 品牌 → 车型 两级 */
+.bnode{position:relative}
+.bnode .car{
+  flex:0 0 auto;width:14px;text-align:center;font-size:9px;color:var(--dim);
+  transition:.15s;cursor:pointer;padding:2px 0;margin-left:2px;border-radius:4px;
+}
+.bnode .car:hover{color:var(--acc);background:#16202c}
+.bnode.open > .node .car{transform:rotate(90deg)}
+.bnode .mbody{display:none;margin:1px 0 4px}
+.bnode.open .mbody{display:block}
+.node.mdl{padding-left:36px;font-size:12px;color:#8698ad}
+.node.mdl .dot{width:4px;height:4px;background:#2b3d50}
+.node.mdl.on{color:#fff;background:linear-gradient(90deg,rgba(45,212,191,.13),rgba(56,189,248,.05))}
+.node.mdl.on .dot{background:var(--acc)}
 .sidefoot{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 4px 0;border-top:1px solid var(--line);margin-top:8px;background:linear-gradient(transparent,#0a0e13 30%)}
 .stat{flex:1;text-align:center;padding:6px 0}
 .stat span{display:block;font-size:13px;color:var(--acc);font-weight:600}
@@ -206,6 +220,14 @@ a{color:inherit;text-decoration:none}
 }
 .formgrid input:focus,.formgrid select:focus,.formgrid textarea:focus{border-color:#2f5a6d;box-shadow:0 0 0 3px rgba(45,212,191,.07)}
 .formgrid textarea{resize:vertical}
+.seriesbox{position:relative;display:flex}
+.seriesbox input{width:100%;padding-right:28px}
+.seriesbtn{
+  position:absolute;right:3px;top:50%;transform:translateY(-50%);
+  width:24px;height:24px;line-height:1;padding:0;border:0;border-radius:6px;
+  background:none;color:var(--dim);cursor:pointer;font-size:12px;
+}
+.seriesbtn:hover{background:#16202c;color:var(--acc)}
 
 /* detail */
 .detailbody{display:grid;grid-template-columns:1.15fr .85fr;gap:16px}

@@ -49,6 +49,12 @@ function authed(req, env) {
 
 /* ---------- 工具 ---------- */
 const enc = encodeURIComponent;
+/* 内容指纹：码表更新后 etag 跟着变，避免被 24 小时缓存钉死 */
+function etagOf(src, tag) {
+  let h = 5381;
+  for (let i = 0; i < src.length; i += 7) h = ((h * 33) ^ src.charCodeAt(i)) >>> 0;
+  return `"${tag}-${src.length.toString(36)}-${h.toString(36)}"`;
+}
 function safeName(n) {
   return String(n || 'file').replace(/[\\/:*?"<>|\r\n\t]/g, '_').slice(0, 120) || 'file';
 }
@@ -76,8 +82,8 @@ export default {
         return new Response(CODES_SRC, {
           headers: {
             'content-type': 'application/javascript;charset=utf-8',
-            'cache-control': 'public, max-age=86400',
-            'etag': '"codes-v1"'
+            'cache-control': 'public, max-age=3600',
+            'etag': etagOf(CODES_SRC, 'codes')
           }
         });
       }
@@ -87,8 +93,8 @@ export default {
         return new Response(FC_SRC, {
           headers: {
             'content-type': 'application/javascript;charset=utf-8',
-            'cache-control': 'public, max-age=86400',
-            'etag': '"fc-v1"'
+            'cache-control': 'public, max-age=3600',
+            'etag': etagOf(FC_SRC, 'fc')
           }
         });
       }
@@ -115,19 +121,20 @@ export default {
         const size = Number(req.headers.get('content-length') || 0);
         const ct = req.headers.get('content-type') || 'application/octet-stream';
 
-        await env.BUCKET.put(key, req.body, {
+        const put = await env.BUCKET.put(key, req.body, {
           httpMetadata: { contentType: ct, contentDisposition: disp('inline', name) },
           customMetadata: { id, name }
         });
 
         const item = {
           id,
-          title: (meta.title || name).slice(0, 200),
-          brand: meta.brand || '', series: meta.series || '', year: meta.year || '',
-          engine: meta.engine || '', system: meta.system || '', after: meta.after || '', kind: meta.kind || '', code: (meta.code || '').toUpperCase(),
+          title: String(meta.title || name).slice(0, 200),
+          brand: String(meta.brand || ''), series: String(meta.series || ''), year: String(meta.year || ''),
+          engine: String(meta.engine || ''), system: String(meta.system || ''), after: String(meta.after || ''),
+          kind: String(meta.kind || ''), code: String(meta.code || '').toUpperCase(),
           tags: Array.isArray(meta.tags) ? meta.tags.slice(0, 12) : [],
           note: (meta.note || '').slice(0, 1000),
-          fileName: name, fileType: ct, size: size || 0, key,
+          fileName: name, fileType: ct, size: (put && put.size) || size || 0, key,
           owner: meta.owner || '',
           createdAt: new Date().toISOString()
         };
