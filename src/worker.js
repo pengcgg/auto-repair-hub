@@ -145,6 +145,17 @@ export default {
         });
       }
 
+      /* 解放 BOSCH 国六故障码库（独立数据文件，前端按需加载） */
+      if (p === '/bosch-codes.js') {
+        return new Response(BOSCH_SRC, {
+          headers: {
+            'content-type': 'application/javascript;charset=utf-8',
+            'cache-control': 'public, max-age=3600',
+            'etag': etagOf(BOSCH_SRC, 'bosch')
+          }
+        });
+      }
+
       /* PDF 渲染引擎（自托管，避免依赖外部 CDN；长缓存） */
       if (p === '/vendor/pdf.min.js' || p === '/vendor/pdf.worker.min.js') {
         const isWorker = p.endsWith('worker.min.js');

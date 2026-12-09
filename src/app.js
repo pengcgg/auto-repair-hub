@@ -1199,6 +1199,7 @@ function loadCodeDb() {
   if (CODE_DB_P) return CODE_DB_P;
   CODE_DB_P = loadOne('/codes.js')
     .then(() => loadOne('/fc-codes.js').catch(() => null))
+    .then(() => loadOne('/bosch-codes.js').catch(() => null))
     .then(() => {
       if (typeof SPN_CODES === 'undefined' || typeof CODES === 'undefined') {
         CODE_DB_P = null; throw new Error('数据格式不对');
@@ -1206,7 +1207,9 @@ function loadCodeDb() {
       CODE_DB = {
         groups: CODE_GROUPS, systems: CODE_SYSTEMS, spn: SPN_CODES, obd: CODES,
         fc: typeof FC_CODES === 'undefined' ? [] : FC_CODES,
-        fcparts: typeof FC_PARTS === 'undefined' ? [] : FC_PARTS
+        fcparts: typeof FC_PARTS === 'undefined' ? [] : FC_PARTS,
+        bosch: typeof BOSCH_CODES === 'undefined' ? [] : BOSCH_CODES,
+        boschparts: typeof BOSCH_PARTS === 'undefined' ? [] : BOSCH_PARTS
       };
       fillSysPicker();
       return CODE_DB;
@@ -1246,6 +1249,21 @@ function fcRow(c) {
     </div></div>`;
 }
 
+/* 解放 BOSCH 国六：Pcode + FTB 合起来才是完整故障码 */
+function boschRow(c) {
+  const pc = c[0], ftb = c[1], spn = c[2], fmi = c[3], dtcb = c[4], desc = c[5], part = c[6];
+  const full = pc ? (ftb ? pc + '-' + ftb : pc) : (ftb ? 'FTB ' + ftb : '—');
+  const meta = [];
+  if (spn) meta.push('SPN ' + spn);
+  if (fmi) meta.push('FMI ' + fmi);
+  if (dtcb) meta.push('闪码 ' + dtcb);
+  return `<div class="coderow spn">
+    <div class="codekey"><b>${esc(full)}</b>${meta.length ? `<span>${esc(meta.join(' · '))}</span>` : ''}</div>
+    <div class="codebody"><b>${esc(desc)}</b>
+      <p class="codemeta2"><i class="fcpart">${esc(part)}</i></p>
+    </div></div>`;
+}
+
 function renderCodes() {
   const box = $('#codeList'), meta = $('#codeMeta');
   if (!CODE_DB) {
@@ -1271,6 +1289,47 @@ function renderCodes() {
     box.innerHTML = hits.length
       ? hits.slice(0, CT.max).map(fcRow).join('')
       : (/^\d{1,7}$/.test(q) ? '没找到这条 FC 码，试试带 FC 前缀，或换部件名（尿素泵 / NOx / EGTS）' : '匹配 0 条，换个码或关键词试试');
+    return;
+  }
+
+  if (CT.tab === 'bosch') {
+    const all = CODE_DB.bosch || [];
+    const pool = CT.sys ? all.filter(c => c[6] === CT.sys) : all;
+    const uq = q ? q.toUpperCase().replace(/[\s\-]+/g, '') : '';
+    let hits = pool, tip = '';
+    const mc = q ? /^([PBCU][0-9A-F]{4})([0-9A-F]{1,2})?$/.exec(uq) : null;
+    if (!q) {
+      hits = pool;
+    } else if (mc) {
+      hits = pool.filter(c => c[0] === mc[1] && (!mc[2] || c[1] === mc[2]));
+      if (!hits.length && mc[2]) {
+        const same = pool.filter(c => c[0] === mc[1]);
+        if (same.length) {
+          hits = same;
+          tip = mc[1] + '-' + mc[2] + ' 这条表里没有，下面是 ' + mc[1] + ' 下的 ' + same.length + ' 条';
+        }
+      }
+      if (!hits.length) tip = '这张表里没这个 P 码，试试只输四位码（如 P0403），或换成关键词（EGR / 尿素 / 增压）';
+    } else if (/^\d{1,6}$/.test(q)) {
+      const n = +q;
+      hits = pool.filter(c => c[4] === n);                                    // 闪码精确
+      if (!hits.length) hits = pool.filter(c => c[2] === n);                  // SPN 精确
+      if (!hits.length) hits = pool.filter(c => String(c[2]).indexOf(q) === 0 || String(c[4]).indexOf(q) === 0);
+      if (!hits.length) tip = '这里按仪表闪码或 SPN 找（闪码如 354，SPN 如 1761），也可以直接搜关键词';
+    } else {
+      const words = q.split(/\s+/).filter(Boolean);
+      hits = pool.filter(c => {
+        const h = (c[0] + ' ' + c[1] + ' ' + (c[2] || '') + ' ' + (c[3] || '') + ' ' + (c[4] || '') + ' ' + c[5] + ' ' + c[6]).toLowerCase();
+        return words.every(w => h.indexOf(w) >= 0);
+      });
+    }
+    meta.textContent = all.length
+      ? '解放 BOSCH 国六　匹配 ' + hits.length + ' / ' + all.length + ' 条'
+      : '解放故障码库没加载出来，关掉重试一次';
+    box.innerHTML = (tip ? '<div class="hint" style="padding:10px 14px">' + esc(tip) + '</div>' : '') + (hits.length
+      ? hits.slice(0, CT.max).map(boschRow).join('')
+        + (hits.length > CT.max ? '<div class="hint" style="padding:12px;text-align:center">还有 ' + (hits.length - CT.max) + ' 条没显示，加个关键词缩小范围</div>' : '')
+      : '<div class="hint" style="padding:20px;text-align:center">没找到，换个 P 码、闪码或关键词试试</div>');
     return;
   }
 
@@ -1346,18 +1405,23 @@ function paintCodeTabs() {
   $$('.ctab').forEach(b => b.classList.toggle('on', b.dataset.ctab === CT.tab));
   const obd = CT.tab === 'obd';
   const cum = CT.tab === 'cummins';
+  const bos = CT.tab === 'bosch';
   $('#codeQ').placeholder = obd ? '输入故障码或关键词，如 P2002 / DPF / 失火'
     : cum ? '输入 FC 码或关键词，如 FC1668 / 尿素泵 / NOx'
+    : bos ? '输入 P 码 / 闪码 / 关键词，如 P0403-12 / 354 / EGR'
     : '输入 SPN / 关键词，如 1761 / 尿素 / DPF / 增压';
   const wrap = $('#codeSys').closest('.picker');
   if (wrap) wrap.style.display = '';
   if (CODE_DB) {
     PICKERS.codeSys.ph = obd ? '全部故障码族' : cum ? '全部部件' : '全部系统';
+    if (bos) PICKERS.codeSys.ph = '全部系统';
     PICKERS.codeSys.list = obd
       ? [{ v: 'P', label: 'P 动力总成' }, { v: 'B', label: 'B 车身' }, { v: 'C', label: 'C 底盘' }, { v: 'U', label: 'U 网络通信' }]
       : cum
         ? (CODE_DB.fcparts.length ? CODE_DB.fcparts : ['尿素泵', '尿素喷嘴', 'UQS', 'NOx', 'EGTS', '压差传感器']).map(p => ({ v: p, label: p }))
-        : CODE_DB.systems.map((x, i) => ({ v: String(i), label: x[1] + ' · ' + x[0] }));
+        : bos
+          ? (CODE_DB.boschparts.length ? CODE_DB.boschparts : ['后处理 SCR', 'EGR 系统', '燃油系统', 'CAN 通讯']).map(p => ({ v: p, label: p }))
+          : CODE_DB.systems.map((x, i) => ({ v: String(i), label: x[1] + ' · ' + x[0] }));
     $('#codeSys').value = ''; CT.sys = '';
     if (wrap && wrap._sync) wrap._sync();
   }
