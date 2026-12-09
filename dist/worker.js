@@ -61,6 +61,46 @@ async function saveIndex(env, idx) {
   _idxCache = { at: Date.now(), data: idx };
 }
 
+/* R2 里读当前索引（连同 etag），写路径必须用它——内存缓存是每个 isolate 各一份，
+   拿旧缓存改完再写回会把别处刚加进去的条目覆盖掉 */
+async function readIndexRaw(env) {
+  const obj = await env.BUCKET.get(INDEX_KEY);
+  let d = { version: 1, items: [] };
+  let etag = null;
+  if (obj) {
+    etag = obj.httpEtag || obj.etag || null;
+    try {
+      d = JSON.parse(await obj.text());
+      if (!Array.isArray(d.items)) d.items = [];
+    } catch { d = { version: 1, items: [] }; }
+  }
+  return { d, etag };
+}
+
+/* 读最新 → 改 → 带 etag 条件写；写冲突就重来，不会被并发请求互相覆盖 */
+async function mutateIndex(env, fn) {
+  for (let i = 0; i < 6; i++) {
+    const { d, etag } = await readIndexRaw(env);
+    const out = fn(d);
+    const opts = { httpMetadata: { contentType: 'application/json' } };
+    if (etag) opts.onlyIf = { etagMatches: etag };
+    let res = null;
+    try {
+      res = await env.BUCKET.put(INDEX_KEY, JSON.stringify(d), opts);
+    } catch (e) {
+      if (i === 5) throw e;
+      res = null;
+    }
+    if (res === null) { // 条件写失败：别人先写了，重读再来
+      await new Promise(r => setTimeout(r, 80 + i * 140));
+      continue;
+    }
+    _idxCache = { at: Date.now(), data: d };
+    return out;
+  }
+  throw new Error('索引写入冲突，重试用尽');
+}
+
 /* 文件版本戳：文件被覆盖后 etag 跟着变，避免手机一直吃旧缓存 */
 function stampOf(item) {
   const t = item.updatedAt || item.createdAt || 0;
@@ -218,11 +258,7 @@ export default {
           createdAt: new Date().toISOString()
         };
 
-        await withLock(async () => {
-          const idx = await loadIndex(env);
-          idx.items.unshift(item);
-          await saveIndex(env, idx);
-        });
+        await withLock(() => mutateIndex(env, idx => { idx.items.unshift(item); }));
         return json({ ok: true, item });
       }
 
@@ -230,14 +266,11 @@ export default {
       if (p.startsWith('/api/items/') && req.method === 'DELETE') {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
         const id = p.slice('/api/items/'.length);
-        const res = await withLock(async () => {
-          const idx = await loadIndex(env);
+        const res = await withLock(() => mutateIndex(env, idx => {
           const i = idx.items.findIndex(x => x.id === id);
           if (i < 0) return null;
-          const [item] = idx.items.splice(i, 1);
-          await saveIndex(env, idx);
-          return item;
-        });
+          return idx.items.splice(i, 1)[0];
+        }));
         if (!res) return json({ error: '没找到这条' }, 404);
         if (res.key) await env.BUCKET.delete(res.key);
         return json({ ok: true });
