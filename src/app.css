@@ -258,6 +258,7 @@ a{color:inherit;text-decoration:none}
 .fcsteps li i{display:block;color:#cfe0ee;font-style:normal;font-weight:600;margin-bottom:2px}
 .fcsteps li p{margin:0;white-space:pre-wrap}
 .fcsteps .fcstd{color:#7f9ab0;font-size:11.2px;margin-top:2px}
+.fcpending{margin:7px 0 0;font-size:11.2px;color:#c9a227;background:#241f0c;border-left:2px solid #8a7013;padding:4px 8px;border-radius:4px}
 .fcrel{margin:7px 0 0;font-size:11.4px;color:#6f8496}
 .fclink{background:#122b38;border:1px solid #245a72;border-radius:5px;padding:2px 7px;margin-right:5px;
   color:#9fd8f2;font-size:11px;cursor:pointer;font-family:ui-monospace,monospace;line-height:1.5}

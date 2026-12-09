@@ -842,7 +842,7 @@ function fillSysPicker() {
 }
 
 function fcRow(c) {
-  const fc = c[0], spn = c[1], fmi = c[2], desc = c[3], part = c[4], rows = c[5] || [], rel = c[6] || [];
+  const fc = c[0], spn = c[1], fmi = c[2], desc = c[3], part = c[4], rows = c[5] || [], rel = c[6] || [], note = c[7] || '';
   const stepHtml = rows.map((r) => `<li>
       <i>${esc(r[0] || '检查')}</i>
       <p>${esc(r[1] || '')}</p>
@@ -854,12 +854,13 @@ function fcRow(c) {
   const relHtml = rel.length
     ? `<p class="fcrel">关联码：${rel.map(n => `<button type="button" class="fclink" data-fc="FC${n}">FC${n}</button>`).join(' ')}</p>`
     : '';
+  const noteHtml = note ? `<p class="fcpending">${esc(note)}</p>` : '';
   const tag = part ? `<i class="fcpart">${esc(part)}</i>` : '<i class="fcpart">国六后处理</i>';
   return `<div class="coderow spn fc">
     <div class="codekey"><b>${esc(fc)}</b>${spn ? `<span>SPN ${spn} · FMI ${fmi}</span>` : ''}</div>
     <div class="codebody"><b>${esc(desc)}</b>
       <p class="codemeta2">${tag}</p>
-      ${det}${relHtml}
+      ${det}${relHtml}${noteHtml}
     </div></div>`;
 }
 
