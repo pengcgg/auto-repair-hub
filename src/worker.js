@@ -455,6 +455,33 @@ export default {
         return json({ ok: true, added: adding.length, total: d.items.length + adding.length });
       }
 
+      /* 修改资料信息（只改元信息，不动文件；标题 / 分类 / 标签 / 备注都能改） */
+      if (p.startsWith('/api/items/') && req.method === 'PATCH') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const id = p.slice('/api/items/'.length);
+        const body = await req.json().catch(() => ({}));
+        const patch = {};
+        // 标题：空着不改；其余分类字段：传空字符串就是清空
+        if (typeof body.title === 'string' && body.title.trim()) patch.title = body.title.trim().slice(0, 200);
+        for (const k of ['brand', 'series', 'year', 'engine', 'system', 'after', 'kind']) {
+          if (body[k] !== undefined) patch[k] = String(body[k] ?? '').trim().slice(0, 100);
+        }
+        if (body.code !== undefined) patch.code = String(body.code ?? '').trim().toUpperCase().slice(0, 20);
+        if (body.note !== undefined) patch.note = String(body.note ?? '').slice(0, 1000);
+        if (Array.isArray(body.tags)) patch.tags = body.tags.map(x => String(x).trim()).filter(Boolean).slice(0, 12);
+        else if (typeof body.tags === 'string') patch.tags = body.tags.split(/[,，]/).map(x => x.trim()).filter(Boolean).slice(0, 12);
+        const updated = await withLock(() => mutateIndex(env, idx => {
+          const i = idx.items.findIndex(x => x.id === id);
+          if (i < 0) return null;
+          Object.assign(idx.items[i], patch);
+          idx.items[i].updatedAt = new Date().toISOString();
+          return idx.items[i];
+        }));
+        if (!updated) return json({ error: '没找到这条' }, 404);
+        await putItemDoc(env, updated);   // 逐条备份也同步改，否则自愈会把旧信息补回来
+        return json({ ok: true, item: updated });
+      }
+
       /* 删除 */
       if (p.startsWith('/api/items/') && req.method === 'DELETE') {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);

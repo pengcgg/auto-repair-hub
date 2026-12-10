@@ -84,6 +84,7 @@ R2 桶名默认 `repair-hub`，要换改 `wrangler.toml` 里的 `bucket_name`。
 | GET | `/api/items` | 全量索引 | — |
 | GET | `/api/verify` | 校验密钥 | 密钥 |
 | PUT | `/api/upload` | 上传文件（header: `x-file-name`、`x-meta`） | 密钥 |
+| PATCH | `/api/items/:id` | 改资料信息（标题 / 分类 / 标签 / 备注，不动文件） | 密钥 |
 | DELETE | `/api/items/:id` | 删记录 + 删文件 | 密钥 |
 | GET | `/api/file/:id` | 读文件（支持 Range、`?dl=1` 强制下载） | — |
 

@@ -61,7 +61,8 @@ const S = {
   view: localStorage.getItem('rh_view') || 'grid',
   key: localStorage.getItem('rh_key') || '',
   files: [],
-  cur: null
+  cur: null,
+  editing: false
 };
 
 const $ = (s) => document.querySelector(s);
@@ -438,13 +439,9 @@ function openDetail(id) {
     fetch(url).then(r => r.text()).then(t => { $('#dPre').textContent = t.slice(0, 200000); }).catch(() => { $('#dPre').textContent = '读取失败'; });
   }
 
-  const rows = [
-    ['柴油车型', it.brand], ['车型', it.series], ['年款', it.year],
-    ['发动机品牌', it.engine], ['电控系统', it.system], ['后处理', it.after], ['资料类型', it.kind], ['故障码', it.code],
-    ['标签', (it.tags || []).join('、')], ['文件名', it.fileName], ['大小', fmtSize(it.size)],
-    ['备注', it.note], ['上传', fmtDate(it.createdAt)]
-  ].filter(r => r[1]);
-  $('#dMeta').innerHTML = rows.map(r => `<div class="mrow"><b>${r[0]}</b><span>${esc(r[1])}</span></div>`).join('');
+  S.editing = false;
+  renderDetailMeta();
+  setDetailEditUI(false);
 
   const dl = $('#dDownload');
   dl.href = it.fileName ? url + '?dl=1' : '#';
@@ -461,6 +458,120 @@ function openDetail(id) {
     });
   }
 }
+
+/* ---------- 详情信息：查看 / 编辑 ---------- */
+/* 可改的字段：标题、分类（品牌 / 车系 / 年款 / 发动机 / 系统 / 后处理 / 类型 / 故障码）、标签、备注。
+   文件名、大小、上传时间是文件本身的属性，只读，不改。 */
+const EDIT_FIELDS = [
+  { key: 'title', label: '标题', type: 'text' },
+  { key: 'brand', label: '柴油车型', type: 'select', list: BRANDS },
+  { key: 'series', label: '车型', type: 'text' },
+  { key: 'year', label: '年款', type: 'text' },
+  { key: 'engine', label: '发动机品牌', type: 'select', list: ENGINES },
+  { key: 'system', label: '电控系统', type: 'select', list: SYSTEMS },
+  { key: 'after', label: '后处理', type: 'select', list: AFTER },
+  { key: 'kind', label: '资料类型', type: 'select', list: KINDS },
+  { key: 'code', label: '故障码', type: 'text' },
+  { key: 'tags', label: '标签', type: 'text', ph: '逗号分隔' },
+  { key: 'note', label: '备注', type: 'textarea' }
+];
+
+function renderDetailMeta() {
+  const it = S.cur;
+  if (!it) return;
+  if (!S.editing) {
+    const rows = [
+      ['柴油车型', it.brand], ['车型', it.series], ['年款', it.year],
+      ['发动机品牌', it.engine], ['电控系统', it.system], ['后处理', it.after], ['资料类型', it.kind], ['故障码', it.code],
+      ['标签', (it.tags || []).join('、')], ['文件名', it.fileName], ['大小', fmtSize(it.size)],
+      ['备注', it.note], ['上传', fmtDate(it.createdAt)]
+    ].filter(r => r[1]);
+    $('#dMeta').innerHTML = rows.map(r => `<div class="mrow"><b>${r[0]}</b><span>${esc(r[1])}</span></div>`).join('');
+    return;
+  }
+  // 编辑态：下拉里没有的旧值也留着当选项，否则一保存就被清掉
+  const optHtml = (list, cur) => {
+    const vals = list.slice();
+    if (cur && !vals.includes(cur)) vals.unshift(cur);
+    return ['<option value="">不指定</option>'].concat(vals.map(v => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(v)}</option>`)).join('');
+  };
+  let html = EDIT_FIELDS.map(f => {
+    const val = f.key === 'tags' ? (it.tags || []).join('，') : (it[f.key] || '');
+    if (f.type === 'select') return `<label class="erow"><b>${f.label}</b><select data-f="${f.key}">${optHtml(f.list, val)}</select></label>`;
+    if (f.type === 'textarea') return `<label class="erow"><b>${f.label}</b><textarea data-f="${f.key}" rows="2">${esc(val)}</textarea></label>`;
+    if (f.key === 'series') return `<label class="erow"><b>${f.label}</b><input data-f="series" list="eSeriesList" value="${esc(val)}" placeholder="如 J6P / 豪沃 T7H"></label><datalist id="eSeriesList">${(MODELS[it.brand] || []).map(m => `<option value="${esc(m)}">`).join('')}</datalist>`;
+    return `<label class="erow"><b>${f.label}</b><input data-f="${f.key}" value="${esc(val)}"${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}></label>`;
+  }).join('');
+  html += [
+    ['文件名', it.fileName], ['大小', fmtSize(it.size)], ['上传', fmtDate(it.createdAt)]
+  ].filter(r => r[1]).map(r => `<div class="erow"><b>${r[0]}</b><span class="ro">${esc(r[1])}</span></div>`).join('');
+  $('#dMeta').innerHTML = html;
+  // 换品牌后，车型输入框的建议跟着换
+  const brandSel = $('#dMeta [data-f="brand"]');
+  if (brandSel) brandSel.onchange = () => {
+    const dl = $('#eSeriesList');
+    if (dl) dl.innerHTML = (MODELS[brandSel.value] || []).map(m => `<option value="${esc(m)}">`).join('');
+  };
+}
+
+function setDetailEditUI(editing) {
+  S.editing = editing;
+  $('#dEdit').hidden = editing;
+  $('#dFull').hidden = editing;
+  $('#dDownload').hidden = editing;
+  $('#dDelete').hidden = editing;
+  $('#dSave').hidden = !editing;
+  $('#dCancel').hidden = !editing;
+}
+
+$('#dEdit').onclick = () => {
+  if (!S.cur) return;
+  if (!S.key) { toast('编辑要密钥，先录入'); openAuth(); return; }
+  setDetailEditUI(true);
+  renderDetailMeta();
+};
+
+$('#dCancel').onclick = () => {
+  setDetailEditUI(false);
+  renderDetailMeta();
+};
+
+$('#dSave').onclick = async () => {
+  if (!S.cur) return;
+  const btn = $('#dSave');
+  btn.disabled = true;
+  try {
+    const get = (k) => { const el = $('#dMeta [data-f="' + k + '"]'); return el ? el.value : ''; };
+    const title = get('title').trim();
+    if (!title) { toast('标题不能为空', true); return; }
+    const body = {
+      title,
+      brand: get('brand'), series: get('series').trim(), year: get('year').trim(),
+      engine: get('engine'), system: get('system'), after: get('after'), kind: get('kind'),
+      code: get('code').trim().toUpperCase(),
+      tags: get('tags').split(/[,，]/).map(s => s.trim()).filter(Boolean),
+      note: get('note').trim()
+    };
+    const r = await fetch('/api/items/' + S.cur.id, {
+      method: 'PATCH',
+      headers: { 'x-admin-key': S.key, 'content-type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 401) { toast('密钥不对', true); openAuth(); return; }
+    if (!r.ok || !d.ok) throw new Error(d.error || '保存失败');
+    const updated = normalizeItem(d.item);
+    const i = S.items.findIndex(x => x.id === updated.id);
+    if (i >= 0) S.items[i] = updated;
+    S.cur = updated;
+    $('#dTitle').textContent = updated.title;
+    setDetailEditUI(false);
+    renderDetailMeta();
+    render();   // 分类改了，侧栏计数和列表要跟着变
+    toast('已保存');
+  } catch (e) { toast(e.message, true); }
+  finally { btn.disabled = false; }
+};
 
 /* ---------- 详情里的四种在线预览 ---------- */
 async function paintDetailCad(url) {
