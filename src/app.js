@@ -113,7 +113,8 @@ function systemCatOf(system) {
 /* 电控型号（二级之下的型号：系统 → 型号，康明斯 CM2150 / CM2880 起头；清单外的型号可自由输入，侧栏会自动补上） */
 const SYSTEM_MODELS = {
   '康明斯 ECU': ['CM2150','CM2220','CM2250','CM2350','CM2450','CM2880','CM850','CM871'],
-  '博世 ECU': ['EDC7','EDC16','EDC17','EDC17CV44','EDC17CV54','MD1'],
+  /* 博世：图片里的 EDC17CV44 / EDC17CV54 / EDC17C81 / EDC17CV41 / EDC17CV43 / EDC17CV53 / EDC17C53 / EDC17C55 / EDC17C04 / EDC17C62 / EDC17C63 / EDC17C49 / EDC17C69 / EDC17CP52 / EDC16UC40 / EDC16C39 / EDC16C41 / EDC16C8 / EDC16CP / EDC15C7 / EDC15M1 / EDC7UC31 / EDC7C1 / EDC7C32 / EDCMS5 / EDCMS6.3 / EDCM5.3 / MD1CE100 / MD1CE108 / MD1CC878 / MD1CS089 / MD1CE868 / MD1CE878 / MD1CS162 / MD1CE101 / MD1CE869 / MD1CS069（“MD1CE868、878”一张图是两个型号） */
+  '博世 ECU': ['EDC7','EDC16','EDC17','EDC17CV44','EDC17CV54','MD1','EDC15C7','EDC15M1','EDC16C39','EDC16C41','EDC16C8','EDC16CP','EDC16UC40','EDC17C04','EDC17C49','EDC17C53','EDC17C55','EDC17C62','EDC17C63','EDC17C69','EDC17C81','EDC17CP52','EDC17CV41','EDC17CV43','EDC17CV53','EDC7C1','EDC7C32','EDC7UC31','EDCMS5','EDCMS6.3','EDCM5.3','MD1CC878','MD1CE100','MD1CE101','MD1CE108','MD1CE868','MD1CE869','MD1CE878','MD1CS069','MD1CS089','MD1CS162'],
   /* 德尔福：图片里的 DCM6.24 / DCM7.24 / DCM3.7 / DCM3.2 / DCM3.1 / DCM7.1AP / MT22.1 / MT20 / DDi11两插 / 德尔福-ETC3 / ETC7C三插 / 德尔福三插头 */
   '德尔福 ECU': ['DCM3.1','DCM3.2','DCM3.3','DCM3.7','DCM6.2','DCM6.24','DCM7.1','DCM7.1AP','DCM7.24','MT20','MT22.1','DDi11两插','德尔福-ETC3','ETC7C三插','德尔福三插头（正面）','德尔福三插头（侧面）'],
   /* 潍柴自主：图片里的 WISE10 / WISE11 / WISE12 / WISE13 / WISE15 / WISE17 / WISE18 系列 */
@@ -1415,7 +1416,7 @@ const SYSTEM_RULES = [
 /* 电控 ECU 品牌 + SCR（与侧栏/表单的 SYSTEMS 对齐） */
 const ECU_BRANDS = [
   ['康明斯', ['康明斯', 'cummins', 'cm2150', 'cm2220', 'cm2250', 'cm2350', 'cm2450', 'cm2880', 'cm850', 'cm871', 'isg', 'isf', 'isde', 'qsb']],
-  ['博世', ['博世', 'bosch', 'edc17', 'edc17cv44', 'edc17cv54', 'edc7', 'edc16', 'md1']],
+  ['博世', ['博世', 'bosch', 'edc17', 'edc17cv44', 'edc17cv54', 'edc7', 'edc16', 'md1', 'edc15c7', 'edc15m1', 'edc16c39', 'edc16c41', 'edc16c8', 'edc16cp', 'edc16uc40', 'edc17c04', 'edc17c49', 'edc17c53', 'edc17c55', 'edc17c62', 'edc17c63', 'edc17c69', 'edc17c81', 'edc17cp52', 'edc17cv41', 'edc17cv43', 'edc17cv53', 'edc7c1', 'edc7c32', 'edc7uc31', 'edcms5', 'edcms6.3', 'edcm5.3', 'md1cc878', 'md1ce100', 'md1ce101', 'md1ce108', 'md1ce868', 'md1ce869', 'md1ce878', 'md1cs069', 'md1cs089', 'md1cs162']],
   ['德尔福', ['德尔福', 'delphi', 'dcm3.1', 'dcm3.2', 'dcm3.3', 'dcm3.7', 'dcm6.2', 'dcm6.24', 'dcm7.1', 'dcm7.1ap', 'dcm7.24', 'mt20', 'mt22.1', 'ddi11', 'etc3', 'etc7c']],
   ['潍柴自主', ['潍柴', 'weichai', 'wp10', 'wp12', 'wp13', 'wd615', 'wise10a', 'wise10b', 'wise10d', 'wise11', 'wise12a', 'wise12b', 'wise13a', 'wise13b', 'wise13c', 'wise13d', 'wise13e', 'wise13g', 'wise13h', 'wise13j', 'wise15', 'wise15c', 'wise17', 'wise18a']],
   ['玉柴自主', ['玉柴', 'yuchai', 'yc6', 'yc4', 'ycecu100', 'ecu4ph', 'td600', '玉柴gms', '玉柴船机', '亚新科', 'gd-1-r01']],
