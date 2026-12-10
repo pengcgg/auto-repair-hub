@@ -4,6 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0f14">
+<meta name="description" content="汽修资料库：柴油车型、发动机、电控系统、后处理分类检索，维修手册、电路图、故障码表在线查。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="汽修资料库">
+<meta property="og:title" content="汽修资料库 · AUTO REPAIR HUB">
+<meta property="og:description" content="柴油车型、发动机、电控系统、后处理分类检索，维修手册、电路图、故障码表在线查。">
+<meta property="og:url" content="https://zl.pengc.de5.net/">
+<meta property="og:image" content="https://zl.pengc.de5.net/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="汽修资料库 · AUTO REPAIR HUB">
+<meta name="twitter:description" content="柴油车型、发动机、电控系统、后处理分类检索，维修手册、电路图、故障码表在线查。">
+<meta name="twitter:image" content="https://zl.pengc.de5.net/icons/icon-512.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232dd4bf'/%3E%3Ctext x='16' y='23' font-family='monospace' font-size='19' font-weight='bold' text-anchor='middle' fill='%23041318'%3ER%3C/text%3E%3C/svg%3E">
 <title>汽修资料库 · AUTO REPAIR HUB</title>
 <style>/*__CSS__*/</style>
@@ -19,7 +35,7 @@
 
   <div class="searchwrap">
     <span class="sicon">⌕</span>
-    <input id="q" autocomplete="off" placeholder="搜 标题 / 车型 / 电控系统 / 故障码 / 标签…">
+    <input id="q" autocomplete="off" placeholder="搜 标题 / 车型 / 电控系统 / 故障码 / 标签 / 拼音首字母…">
     <kbd>/</kbd>
   </div>
 
@@ -47,6 +63,7 @@
       <div class="stat"><span id="statSize">0 MB</span><small>已用容量</small></div>
       <div class="stat"><span id="statFiles">0</span><small>文件数</small></div>
     </div>
+    <button class="btn ghost" id="btnBackup" style="width:100%;margin-top:8px">💾 备份索引</button>
   </aside>
 
   <main class="main">
@@ -88,7 +105,7 @@
         <div class="dropin">
           <div class="dropicon">⬆</div>
           <b>拖文件到这里，或点击选择</b>
-          <p>PDF / DWG 图纸 / Word / Excel / PPT / 图片 / 视频 / 压缩包都行，单文件 ≤ 90MB</p>
+          <p>PDF / DWG 图纸 / Word / Excel / PPT / 图片 / 视频 / 压缩包都行，10MB 以上自动分片，单文件 ≤ 2GB</p>
         </div>
         <div id="filelist" class="filelist"></div>
       </div>

@@ -64,6 +64,12 @@ const pubVendor = join(root, 'public/vendor');
 if (pdfMain || pdfWorker) { if (!existsSync(pubVendor)) mkdirSync(pubVendor, { recursive: true }); }
 if (pdfMain) writeFileSync(join(pubVendor, 'pdf.min.js'), pdfMain);
 if (pdfWorker) writeFileSync(join(pubVendor, 'pdf.worker.min.js'), pdfWorker);
+/* PWA 图标：PNG 是二进制，不能走 GitHub 快照推送（只认 UTF-8），所以图标以 base64
+   存在 src/icons.json（纯文本），构建时解出来写到 public/icons/，部署时随静态资源发上去 */
+const icons = JSON.parse(readFileSync(join(src, 'icons.json'), 'utf8'));
+const pubIcons = join(root, 'public/icons');
+if (!existsSync(pubIcons)) mkdirSync(pubIcons, { recursive: true });
+for (const [name, b64] of Object.entries(icons)) writeFileSync(join(pubIcons, name), Buffer.from(b64, 'base64'));
 writeFileSync(join(dist, 'codes.js'), codes);
 writeFileSync(join(dist, 'fc-codes.js'), fcCodes);
 writeFileSync(join(dist, 'bosch-codes.js'), boschCodes);

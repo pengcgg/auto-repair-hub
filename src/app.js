@@ -301,6 +301,39 @@ async function loadItems() {
    只在「康明斯标定」查询不到时作为备用下载 */
 const isCalUpload = (i) => i && i.kind === '康明斯标定';
 
+/* ---------- 拼音首字母 ----------
+ * 不引拼音库：用中文排序（localeCompare 'zh' 按拼音排）对界字表二分，单个汉字 → 首字母。
+ * 界字是每组拼音首字母里排最前的字：啊(a) 芭(b) 擦(c) 搭(d) 蛾(e) 发(f) 噶(g) 哈(h)
+ * 击(j) 喀(k) 垃(l) 妈(m) 拿(n) 哦(o) 啪(p) 期(q) 然(r) 撒(s) 塌(t) 挖(w) 昔(x) 压(y) 匝(z)。
+ * 多音字只取排序后的首选读音，搜东西够用。康明斯 → kms，潍柴 → wc，玉柴 → yc。 */
+const PY_BOUNDS = '啊芭擦搭蛾发噶哈击喀垃妈拿哦啪期然撒塌挖昔压匝';
+const PY_INITIALS = 'abcdefghjklmnopqrstwxyz';
+function pinyinInitial(ch) {
+  if (!ch || ch < '一' || ch > '鿿') return '';
+  let lo = 0, hi = PY_BOUNDS.length - 1, ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (ch.localeCompare(PY_BOUNDS[mid], 'zh') >= 0) { ans = mid; lo = mid + 1; }
+    else hi = mid - 1;
+  }
+  return ans < 0 ? '' : PY_INITIALS[ans];
+}
+function pinyinInitials(s) {
+  let out = '';
+  for (const ch of String(s || '')) {
+    if (ch >= '一' && ch <= '鿿') out += pinyinInitial(ch);
+    else if (/[a-z0-9]/i.test(ch)) out += ch.toLowerCase();
+  }
+  return out;
+}
+/* 每条资料的拼音首字母串（标题 / 品牌 / 系统 / 标签…拼起来），算一次缓存着，搜索时直接用 */
+function pyOf(i) {
+  if (!i._py) {
+    i._py = [i.title, i.brand, i.series, i.year, i.engine, i.engineModel, i.systemCat, i.system, i.systemModel, i.after, i.afterModel, i.kind, i.code, (i.tags || []).join(' '), i.note, i.fileName].map(pinyinInitials).join(' ');
+  }
+  return i._py;
+}
+
 function filtered() {
   const q = S.q.trim().toLowerCase();
   let arr = S.items.slice().filter(i => !isCalUpload(i));
@@ -320,7 +353,8 @@ function filtered() {
     arr = arr.filter(i => {
       const hay = [i.title, i.brand, i.series, i.year, i.engine, i.engineModel, i.systemCat, i.system, i.systemModel, i.after, i.afterModel, i.kind, i.code, (i.tags || []).join(' '), i.note, i.fileName]
         .join(' ').toLowerCase();
-      return q.split(/\s+/).every(w => hay.includes(w));
+      // 每个词：原文里有就命中；纯字母数字的词再去拼音首字母串里找（如 kms → 康明斯）
+      return q.split(/\s+/).every(w => hay.includes(w) || (/^[a-z0-9]+$/.test(w) && pyOf(i).includes(w)));
     });
   }
   arr.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -1925,8 +1959,11 @@ $('#btnDoUpload').onclick = async () => {
 /* ================= 分片上传（大文件） =================
  * Worker 单次请求体上限 100MB。原文件 100MB+ 时切片上传，服务端用 R2 分片任务合并，
  * 存进去的就是原始字节，不重新编码、不压缩。
+ * 门槛 10MB、每片 8MB：手机上 25MB 的包不会一次传完断在半路；R2 分片要求除最后一片外
+ * 每片 ≥ 5MB，8MB 刚好。光降门槛不降片大小没用——25MB 的文件还是会一整片发出去。
  */
-const CHUNK_SIZE = 32 * 1024 * 1024;
+const CHUNK_SIZE = 8 * 1024 * 1024;
+const CHUNK_THRESHOLD = 10 * 1024 * 1024;
 
 async function uploadBig(file, meta) {
   const key = S.key;
@@ -1969,8 +2006,8 @@ async function uploadBig(file, meta) {
 }
 
 function uploadOne(file, meta) {
-  /* 大文件走分片：一次请求体放不下（>100MB）也不会被砍，原文件多大传多大 */
-  if (file.size > 60 * 1024 * 1024) return uploadBig(file, meta);
+  /* 超过 10MB 走分片：手机弱网下一次传完容易断，切片后每片独立，稳得多 */
+  if (file.size > CHUNK_THRESHOLD) return uploadBig(file, meta);
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', '/api/upload');
@@ -2458,3 +2495,25 @@ initSystemCatFilter();
 $$('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === S.view));
 loadItems();
 setInterval(() => { if (!document.hidden) loadItems(); }, 60000);
+
+/* PWA：注册 Service Worker，壳与看过的文件离线可用；注册失败（如非 https）也不影响使用 */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
+/* 手动备份索引（每天 02:00 自动备份一次，这里是手动补一次） */
+$('#btnBackup').onclick = async () => {
+  if (!S.key) { openAuth(); return; }
+  const btn = $('#btnBackup');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/backup', { method: 'POST', headers: { 'x-admin-key': S.key } });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 401) { toast('密钥不对', true); openAuth(); return; }
+    if (!r.ok) throw new Error(d.error || '备份失败');
+    toast('已备份：' + (d.key || ''));
+  } catch (e) { toast(e.message || '备份失败', true); }
+  finally { btn.disabled = false; }
+};

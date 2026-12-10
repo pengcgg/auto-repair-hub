@@ -9,6 +9,33 @@ const JSON_CT = 'application/json;charset=utf-8';
 /* 康明斯标定网关（serviceinfo.cummins.com.cn 背后的下载接口） */
 const CAL_GATEWAY = 'https://mspdatagateway.service.cummins.com.cn/api/intelect';
 
+/* ---------- 索引定期备份 ----------
+ * 每天 02:00（北京时间）由 Cloudflare 定时触发，把 _meta/index.json 抄一份到
+ * _meta/backups/index-YYYY-MM-DD.json，只留最近 30 份；手动备份走 POST /api/backup。
+ * 索引丢了资料就全找不到了，这份快照是兜底（逐条文档 _meta/items/ 本来就是第二份保险）。 */
+const BACKUP_PREFIX = '_meta/backups/';
+const BACKUP_KEEP = 30;
+function backupDay() {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);   // 北京时间日期
+}
+async function doBackup(env) {
+  const obj = await env.BUCKET.get(INDEX_KEY);
+  if (!obj) return { ok: false, error: '索引不存在' };
+  const body = await obj.text();
+  const key = `${BACKUP_PREFIX}index-${backupDay()}.json`;
+  await env.BUCKET.put(key, body, { httpMetadata: { contentType: 'application/json' } });
+  let cursor, keys = [];
+  for (let i = 0; i < 6; i++) {
+    const r = await env.BUCKET.list({ prefix: BACKUP_PREFIX, cursor, limit: 1000 });
+    keys.push(...r.objects.map(o => o.key));
+    if (r.truncated && r.cursor) cursor = r.cursor; else break;
+  }
+  keys.sort();   // 日期在文件名里，字典序 = 时间序
+  const drop = keys.slice(0, Math.max(0, keys.length - BACKUP_KEEP));
+  for (const k of drop) { try { await env.BUCKET.delete(k); } catch { } }
+  return { ok: true, key, kept: keys.length - drop.length };
+}
+
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
   headers: { 'content-type': JSON_CT, 'cache-control': 'no-store' }
@@ -358,6 +385,14 @@ export default {
         return json({ error: '没找到这个标定号，检查一下再试' }, 404);
       }
 
+      /* 手动备份索引（每天 02:00 自动备份一次，这里是手动补一次） */
+      if (p === '/api/backup' && req.method === 'POST') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const r = await doBackup(env);
+        if (!r.ok) return json({ error: r.error || '备份失败' }, 500);
+        return json(r);
+      }
+
       /* 上传（小文件：一次 PUT） */
       if (p === '/api/upload' && req.method === 'PUT') {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
@@ -632,5 +667,10 @@ export default {
     } catch (e) {
       return json({ error: String(e && e.message || e) }, 500);
     }
+  },
+
+  /* 定时触发：每天备份一次索引（wrangler.toml [triggers] 里配时间） */
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(doBackup(env).catch(() => { }));
   }
 };
