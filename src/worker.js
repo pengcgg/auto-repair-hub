@@ -234,7 +234,7 @@ function makeItem(meta, { id, key, name, ct, size }) {
     brand: String(meta.brand || ''), series: String(meta.series || ''), year: String(meta.year || ''),
     engine: String(meta.engine || ''), engineModel: String(meta.engineModel || '').toUpperCase().slice(0, 100),
     systemCat: String(meta.systemCat || ''), system: String(meta.system || ''), systemModel: String(meta.systemModel || '').slice(0, 100),
-    afterType: String(meta.afterType || ''), after: String(meta.after || ''), afterModel: String(meta.afterModel || '').slice(0, 100),
+    after: String(meta.after || ''), afterModel: String(meta.afterModel || '').slice(0, 100),
     kind: String(meta.kind || ''), code: String(meta.code || '').toUpperCase(),
     tags: Array.isArray(meta.tags) ? meta.tags.slice(0, 12) : [],
     note: (meta.note || '').slice(0, 1000),
@@ -489,7 +489,7 @@ export default {
         const patch = {};
         // 标题：空着不改；其余分类字段：传空字符串就是清空
         if (typeof body.title === 'string' && body.title.trim()) patch.title = body.title.trim().slice(0, 200);
-        for (const k of ['brand', 'series', 'year', 'engine', 'engineModel', 'systemCat', 'system', 'systemModel', 'afterType', 'after', 'afterModel', 'kind']) {
+        for (const k of ['brand', 'series', 'year', 'engine', 'engineModel', 'systemCat', 'system', 'systemModel', 'after', 'afterModel', 'kind']) {
           if (body[k] !== undefined) patch[k] = String(body[k] ?? '').trim().slice(0, 100);
         }
         if (patch.engineModel) patch.engineModel = patch.engineModel.toUpperCase();
