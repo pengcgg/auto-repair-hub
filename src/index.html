@@ -40,6 +40,7 @@
       <a class="node" data-nav="mine">⬆ 我上传的<em id="cMine">0</em></a>
       <a class="node" id="sideCodes">🔧 故障码速查<em>SPN</em></a>
       <a class="node" id="sideCal">📥 康明斯标定<em>ECM</em></a>
+      <a class="node" id="sideCalList">🗂 标定资料<em>本站</em></a>
     </div>
     <div id="tree"></div>
     <div class="sidefoot">
@@ -259,10 +260,32 @@
         <button class="btn primary" id="btnCalSearch" type="button">查询</button>
       </div>
       <div id="calResult"></div>
+      <div style="margin-top:14px"><button class="btn" id="btnCalList" type="button">🗂 本站已上传的标定</button></div>
     </div>
     <div class="modalfoot">
       <span class="hint">数据来自康明斯服务信息站（serviceinfo.cummins.com.cn），按 ECM Code 查询后下载 .bil 标定文件。</span>
       <button class="btn primary" data-close="mCal">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 本站已上传的标定资料 -->
+<div class="modal" id="mCalList" hidden>
+  <div class="modalbox wide">
+    <div class="modalhead">
+      <h2>本站标定资料</h2>
+      <button class="x" data-close="mCalList">✕</button>
+    </div>
+    <div class="modalbody">
+      <div class="codetop">
+        <input id="calListQ" placeholder="搜标定号 / 文件名，如 IU10015 / CAL0193" autocomplete="off">
+      </div>
+      <div id="calListMeta" class="codemeta"></div>
+      <div id="calList" class="codelist"></div>
+    </div>
+    <div class="modalfoot">
+      <span class="hint">这里只列出站里上传的标定文件（资料类型为「康明斯标定」），首页不显示。康明斯那边查不到时，查询页会拿这里的文件出来下载。</span>
+      <button class="btn primary" data-close="mCalList">关闭</button>
     </div>
   </div>
 </div>

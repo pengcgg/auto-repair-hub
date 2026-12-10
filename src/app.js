@@ -231,6 +231,12 @@ function normalizeItem(it) {
     if (!it.after && it.afterModel) it.after = afterSupplierOfModel(it.afterModel);
     delete it.afterType;
   }
+  // 旧资料里没分类型的标定文件（.bil，或带标定号的压缩包）：自动归为康明斯标定，首页不再显示；
+  // 已经手动分过类的不动，只补没分类型的
+  if (it && !it.kind && isCalFileName(it.fileName || '')) {
+    it.kind = '康明斯标定';
+    if (!it.calCode) it.calCode = guessCalCode((it.fileName || '').replace(/\.[^.]+$/, ''), it.fileName || '');
+  }
   return it;
 }
 
@@ -1296,6 +1302,7 @@ $('#dDelete').onclick = async () => {
     closeDetail();   // 先关弹窗回原位，再刷新列表；列表刷新完 render() 也会再回一次原位
     toast('已删除');
     render();
+    if (!$('#mCalList').hidden) renderCalList();   // 标定资料窗口开着时同步刷新
   } catch (e) { toast(e.message, true); }
 };
 
@@ -1480,14 +1487,24 @@ function guessAfterModel(base, after) {
   }
   return '';
 }
-/* 标定号识别：康明斯标定号通常是 2 个字母 + 4~6 位数字（如 IU10015、BZ90024）；
-   .bil 文件名本身就是标定号时也直接认 */
+/* 标定号识别：康明斯标定号通常是 2 个字母 + 4~6 位数字（如 IU10015、BZ90024），
+   标定压缩包常用 CAL + 数字（如 CAL0193_00_0_20210217115628.ZIP）——CAL 规则要先匹配，
+   否则 CAL0193 会被后面那条认成 AL0193；.bil 文件名本身就是标定号时也直接认 */
 function guessCalCode(base, fileName) {
   const up = String(base || '').toUpperCase();
+  const cm = up.match(/(?:^|[^A-Z0-9])(CAL\d{4,6})(?![0-9])/);
+  if (cm) return cm[1];
   const m = up.match(/(?:^|[^A-Z0-9])([A-Z]{2}\d{4,6})(?![0-9])/);
   if (m) return m[1];
   if (/\.bil$/i.test(fileName || '') && /^[A-Z0-9][A-Z0-9._-]{3,29}$/.test(up)) return up;
   return '';
+}
+/* 文件名看着像标定文件：.bil，或带标定号的压缩包（CAL0193_….ZIP、IU10015.zip 之类） */
+function isCalFileName(fileName) {
+  const name = String(fileName || '');
+  if (/\.bil$/i.test(name)) return true;
+  if (/\.(zip|rar|7z|tar|gz)$/i.test(name)) return !!guessCalCode(name.replace(/\.[^.]+$/, ''), name);
+  return false;
 }
 function parseName(fileName) {
   const name = String(fileName || '');
@@ -1498,8 +1515,8 @@ function parseName(fileName) {
   const afterModel = guessAfterModel(base, '');
   // 后处理型号能反推出供应商（如 DCU17HD01 → 博世）
   const after = afterSupplierOfModel(afterModel);
-  // .bil 标定文件直接归为「康明斯标定」
-  const kind = matchRule(base, KIND_RULES) || (/\.bil$/i.test(name) ? '康明斯标定' : '');
+  // 标定文件（.bil，或带标定号的压缩包）直接归为「康明斯标定」，优先于其他类型关键词
+  const kind = isCalFileName(name) ? '康明斯标定' : matchRule(base, KIND_RULES);
   const cm = base.match(/(?:^|[^A-Za-z])([PBCU])[-\s]?(\d{4})(?![0-9])/i);
   const code = cm ? (cm[1] + cm[2]).toUpperCase() : '';
   const ym = base.match(/(20\d{2})\s*(?:款|年)/) || base.match(/[（(【[]\s*(20\d{2})\s*[)）】\]]/);
@@ -2357,6 +2374,44 @@ $('#calResult').addEventListener('click', (e) => {
   const b = e.target.closest('[data-local-detail]');
   if (!b) return;
   openDetail(b.dataset.localDetail);
+});
+
+
+/* ================= 本站已上传的标定资料 =================
+ * 首页不显示标定文件；要看、要管（下载 / 详情 / 删除）就点进这个窗口 */
+function openCalList() {
+  $('#mCalList').hidden = false;
+  renderCalList();
+}
+function renderCalList() {
+  const q = ($('#calListQ').value || '').trim().toUpperCase();
+  const list = S.items.filter(i => isCalUpload(i)).filter(i => {
+    if (!q) return true;
+    return ((i.calCode || '') + ' ' + (i.fileName || '') + ' ' + (i.title || '')).toUpperCase().includes(q);
+  }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  $('#calListMeta').textContent = list.length ? `共 ${list.length} 个标定文件` : '';
+  $('#calList').innerHTML = list.length ? list.map(it => `
+    <div class="coderow">
+      <div class="codekey"><b>${esc(it.calCode || '—')}</b><span style="display:block;font-weight:400;color:var(--dim);font-size:11px">${esc(fmtSize(it.size))} · ${esc(fmtDate(it.createdAt))}</span></div>
+      <div>
+        <div style="font-size:13px;word-break:break-all">${esc(it.fileName)}</div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+          <a class="btn primary" href="/api/file/${esc(it.id)}?dl=1">⬇ 下载</a>
+          <button class="btn" type="button" data-cal-detail="${esc(it.id)}">详情</button>
+        </div>
+      </div>
+    </div>`).join('') : '<div class="hint" style="padding:26px;text-align:center">还没上传过标定文件<br>在「上传资料」里选资料类型「康明斯标定」，或直接传 .bil / 标定压缩包</div>';
+}
+$('#sideCalList').onclick = () => {
+  openCalList();
+  if (innerWidth <= 860) $('#sidebar').classList.remove('open');
+};
+$('#btnCalList').onclick = openCalList;
+$('#calListQ').oninput = () => renderCalList();
+$('#calList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cal-detail]');
+  if (!b) return;
+  openDetail(b.dataset.calDetail);
 });
 
 
