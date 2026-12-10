@@ -1,3 +1,8 @@
+# 单包项目：根目录就是唯一的工作区包。没有这一项时，
+# pnpm install 会直接报 "packages field missing or empty" 退出，
+# Cloudflare 的构建就是卡在这里（2026-12-10 构建日志实测）。
+packages:
+  - '.'
 allowBuilds:
   canvas: false
   esbuild: false
