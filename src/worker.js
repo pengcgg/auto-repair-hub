@@ -6,6 +6,8 @@
 const INDEX_KEY = '_meta/index.json';
 const ITEM_PREFIX = '_meta/items/';   // 每条资料单独再存一份（追加写，不会被互相覆盖）
 const JSON_CT = 'application/json;charset=utf-8';
+/* 康明斯标定网关（serviceinfo.cummins.com.cn 背后的下载接口） */
+const CAL_GATEWAY = 'https://mspdatagateway.service.cummins.com.cn/api/intelect';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
@@ -317,6 +319,42 @@ export default {
       /* 校验密钥 */
       if (p === '/api/verify') {
         return authed(req, env) ? json({ ok: true }) : json({ error: '密钥不对' }, 401);
+      }
+
+      /* ---------- 康明斯标定查询（代理康明斯网关，避免浏览器跨域） ----------
+       * 前端直接调网关会被 CORS 拦住，走 Worker 中转。查询接口公开可用，无需密钥。
+       * 康明斯那边有时很慢（十几秒），给 30 秒超时。
+       * 返回：{ ok, cal: { ecmCode, fileName, productId, filePath, fileSize, uploadDate } }
+       * 下载地址由前端用 filePath + '/' + fileName 拼：/api/intelect/download?path=<编码后的完整路径>
+       */
+      if (p === '/api/cal/search' && req.method === 'GET') {
+        const code = (url.searchParams.get('ecmCode') || '').trim().toUpperCase();
+        if (!/^[A-Z0-9][A-Z0-9._-]{0,29}$/.test(code)) return json({ error: '标定号不对，只认字母数字，如 IU10015' }, 400);
+        let up;
+        try {
+          up = await fetch(`${CAL_GATEWAY}/search?ecmCode=${encodeURIComponent(code)}`, {
+            headers: { 'accept': 'application/json' },
+            signal: AbortSignal.timeout(30000)
+          });
+        } catch { return json({ error: '康明斯那边没连上，稍后再试' }, 502); }
+        let d = {};
+        try { d = await up.json(); } catch { return json({ error: '康明斯那边返回不对，稍后再试' }, 502); }
+        if (d && d.result) {
+          const r = d.result;
+          return json({
+            ok: true,
+            cal: {
+              ecmCode: String(r.ecmCode || code),
+              fileName: String(r.fileName || ''),
+              productId: String(r.productId || ''),
+              filePath: String(r.filePath || ''),
+              fileSize: String(r.fileSize == null ? '' : r.fileSize),
+              uploadDate: String(r.uploadDate || '')
+            }
+          });
+        }
+        if (d && d.errcode === 50001) return json({ error: '康明斯那边正忙，稍后再试' }, 502);
+        return json({ error: '没找到这个标定号，检查一下再试' }, 404);
       }
 
       /* 上传（小文件：一次 PUT） */

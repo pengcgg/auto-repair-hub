@@ -26,6 +26,7 @@
   <div class="topactions">
     <button id="btnUpload" class="btn primary"><b class="plus">+</b><span class="lbl"> 上传资料</span></button>
     <button id="btnCodes" class="btn">故障码速查</button>
+    <button id="btnCal" class="btn">康明斯标定</button>
     <button id="btnAuth" class="btn ghost" title="录入密钥">🔑</button>
   </div>
 </header>
@@ -38,6 +39,7 @@
       <a class="node" data-nav="recent">🕘 最近上传<em id="cRecent">0</em></a>
       <a class="node" data-nav="mine">⬆ 我上传的<em id="cMine">0</em></a>
       <a class="node" id="sideCodes">🔧 故障码速查<em>SPN</em></a>
+      <a class="node" id="sideCal">📥 康明斯标定<em>ECM</em></a>
     </div>
     <div id="tree"></div>
     <div class="sidefoot">
@@ -239,6 +241,27 @@
     <div class="modalfoot">
       <span class="hint">数据源：传统商用车整车各系统故障码汇总表（55 个系统）、康明斯国六后处理诊断手册、一汽解放 BOSCH 国六故障码表。完整手册请上传到资料库。</span>
       <button class="btn primary" data-close="mCodes">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 康明斯标定下载 -->
+<div class="modal" id="mCal" hidden>
+  <div class="modalbox">
+    <div class="modalhead">
+      <h2>康明斯标定下载</h2>
+      <button class="x" data-close="mCal">✕</button>
+    </div>
+    <div class="modalbody">
+      <div class="codetop">
+        <input id="calCode" placeholder="输入 ECM Code，如 IU10015" autocomplete="off" autocapitalize="characters">
+        <button class="btn primary" id="btnCalSearch" type="button">查询</button>
+      </div>
+      <div id="calResult"></div>
+    </div>
+    <div class="modalfoot">
+      <span class="hint">数据来自康明斯服务信息站（serviceinfo.cummins.com.cn），按 ECM Code 查询后下载 .bil 标定文件。</span>
+      <button class="btn primary" data-close="mCal">关闭</button>
     </div>
   </div>
 </div>

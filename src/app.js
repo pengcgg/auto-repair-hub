@@ -2251,6 +2251,63 @@ $('#codeQ').oninput = () => { clearTimeout(_ct); _ct = setTimeout(renderCodes, 1
 $('#codeSys').onchange = renderCodes;
 
 
+/* ================= 康明斯标定下载 =================
+ * 查询走本站 /api/cal/search（Worker 中转康明斯网关，避免浏览器跨域）；
+ * 下载直接链到康明斯网关：path 用查询返回的 filePath + '/' + fileName 拼，
+ * 浏览器直接从网关下载 .bil 文件。
+ */
+const CAL_DL = 'https://mspdatagateway.service.cummins.com.cn/api/intelect/download';
+function calDownloadUrl(filePath, fileName) {
+  const p = String(filePath || '').replace(/\/+$/, '');
+  return CAL_DL + '?path=' + encodeURIComponent(p + '/' + fileName);
+}
+
+$('#sideCal').onclick = () => {
+  $('#btnCal').click();
+  if (innerWidth <= 860) $('#sidebar').classList.remove('open');
+};
+$('#btnCal').onclick = () => {
+  $('#mCal').hidden = false;
+  setTimeout(() => $('#calCode').focus(), 60);
+};
+async function doCalSearch() {
+  const code = $('#calCode').value.trim().toUpperCase();
+  if (!code) {
+    $('#calResult').innerHTML = '<div class="hint" style="padding:12px 0">先输入 ECM Code，如 IU10015</div>';
+    return;
+  }
+  const btn = $('#btnCalSearch');
+  btn.disabled = true;
+  $('#calResult').innerHTML = '<div class="hint" style="padding:12px 0">正在问康明斯那边…（那边有时比较慢，多等几秒）</div>';
+  try {
+    const r = await fetch('/api/cal/search?ecmCode=' + encodeURIComponent(code));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || '查询失败');
+    const c = d.cal;
+    if (!c.fileName || !c.filePath) throw new Error('这个标定号没有可下载的文件');
+    const url = calDownloadUrl(c.filePath, c.fileName);
+    $('#calResult').innerHTML = `
+      <div class="mrow"><b>标定号</b><span>${esc(c.ecmCode)}</span></div>
+      <div class="mrow"><b>文件名</b><span>${esc(c.fileName)}</span></div>
+      <div class="mrow"><b>大小</b><span>${esc(c.fileSize ? c.fileSize + ' MB' : '—')}</span></div>
+      <div class="mrow"><b>上传日期</b><span>${esc(c.uploadDate || '—')}</span></div>
+      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">⬇ 下载标定文件</a>
+        <button class="btn" id="btnCalCopy" type="button">复制下载链接</button>
+      </div>
+      <p class="hint" style="margin-top:10px">下载的是 .bil 标定文件，点下载后浏览器直接从康明斯网关取文件；如果没反应，可能是那边正忙，稍后再试。</p>`;
+    $('#btnCalCopy').onclick = async () => {
+      try { await navigator.clipboard.writeText(url); toast('下载链接已复制'); }
+      catch { toast('复制失败，长按链接手动复制', true); }
+    };
+  } catch (e) {
+    $('#calResult').innerHTML = `<div class="hint" style="padding:12px 0;color:#ff8ea0">${esc(e.message || '查询失败')}</div>`;
+  } finally { btn.disabled = false; }
+}
+$('#btnCalSearch').onclick = doCalSearch;
+$('#calCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doCalSearch(); } });
+
+
 /* ================= 事件绑定 ================= */
 $('#q').oninput = (e) => { S.q = e.target.value; render(); };
 document.addEventListener('keydown', (e) => {
