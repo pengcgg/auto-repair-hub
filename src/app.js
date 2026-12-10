@@ -125,13 +125,6 @@ const SYSTEM_MODELS = {
 const ALL_SYSTEM_MODELS = Object.keys(SYSTEM_MODELS).reduce((a, b) => a.concat(SYSTEM_MODELS[b].map(m => ({ v: m, label: b + ' · ' + m }))), []);
 /* 资料类型：维修案例笔记 / 保险盒（保险丝·继电器）定义 */
 const KINDS = ['整车原理图','驾驶室原理图','底盘原理图','发动机原理图','SCR 原理图','案例笔记','保险盒定义','康明斯标定'];
-const CODEFAM = [
-  {key:'P', label:'P 动力总成'},
-  {key:'B', label:'B 车身'},
-  {key:'C', label:'C 底盘'},
-  {key:'U', label:'U 网络通信'}
-];
-
 /* 故障码数据统一放在 codes.js（独立数据文件），本文件只负责查询与渲染 */
 
 
@@ -144,7 +137,7 @@ const CLIENT_ID = (() => {
 const S = {
   items: [],
   nav: 'all',
-  brand: null, model: null, engine: null, engineModel: null, systemCat: null, system: null, systemModel: null, after: null, afterModel: null, kind: null, codefam: null,
+  brand: null, model: null, engine: null, engineModel: null, systemCat: null, system: null, systemModel: null, after: null, afterModel: null, kind: null,
   openBrand: null, openEngine: null, openSystem: null, openSysModel: null, openAfter: null,
   q: '',
   view: localStorage.getItem('rh_view') || 'grid',
@@ -348,7 +341,6 @@ function filtered() {
   if (S.after) arr = arr.filter(i => i.after === S.after);
   if (S.afterModel) arr = arr.filter(i => i.afterModel === S.afterModel);
   if (S.kind) arr = arr.filter(i => i.kind === S.kind);
-  if (S.codefam) arr = arr.filter(i => (i.code || '').toUpperCase().startsWith(S.codefam));
   if (q) {
     arr = arr.filter(i => {
       const hay = [i.title, i.brand, i.series, i.year, i.engine, i.engineModel, i.systemCat, i.system, i.systemModel, i.after, i.afterModel, i.kind, i.code, (i.tags || []).join(' '), i.note, i.fileName]
@@ -365,7 +357,7 @@ function filtered() {
 
 /* ================= 侧栏 ================= */
 function buildTree() {
-  const counts = { brand: {}, engine: {}, engineModel: {}, systemCat: {}, system: {}, systemModel: {}, after: {}, afterModel: {}, kind: {}, code: {} };
+  const counts = { brand: {}, engine: {}, engineModel: {}, systemCat: {}, system: {}, systemModel: {}, after: {}, afterModel: {}, kind: {} };
   const mtree = {};                       // 品牌 → { 车型: 数量 }
   const etree = {};                       // 发动机品牌 → { 机型: 数量 }
   const stree = {};                       // 电控大类 → { 具体系统: 数量 }
@@ -383,8 +375,6 @@ function buildTree() {
     if (i.after) counts.after[i.after] = (counts.after[i.after] || 0) + 1;
     if (i.afterModel) counts.afterModel[i.afterModel] = (counts.afterModel[i.afterModel] || 0) + 1;
     if (i.kind) counts.kind[i.kind] = (counts.kind[i.kind] || 0) + 1;
-    const c = (i.code || '').toUpperCase()[0];
-    if (c) counts.code[c] = (counts.code[c] || 0) + 1;
     if (i.brand && i.series) {
       const m = modelOf(i.brand, i.series);
       if (m) {
@@ -428,7 +418,7 @@ function buildTree() {
   };
 
   const brandGroup = `
-    <div class="grp ${S.brand || !S.engine && !S.system && !S.after && !S.kind && !S.codefam ? 'open' : ''}">
+    <div class="grp ${S.brand || !S.engine && !S.system && !S.after && !S.kind ? 'open' : ''}">
       <div class="grphead"><span class="car">▶</span><b>🚚 柴油车型</b><em>${Object.values(counts.brand).reduce((a, b) => a + b, 0) || ''}</em></div>
       <div class="grpbody">
         ${brandList.map(b => {
@@ -503,8 +493,7 @@ function buildTree() {
   }
   const afterGroup = twoLevel('💨 后处理系统', afterTops, t => subsWithExtra(AFTER_MODELS[t], amtree, t), counts.after, amtree, 'openAfter', S.after, S.afterModel, 'after', 'afterModel');
   const groups = [
-    { id: 'kind', title: '📝 资料类型', list: KINDS, count: counts.kind, cur: S.kind },
-    { id: 'codefam', title: '🔢 故障码分类', list: CODEFAM.map(c => c.label), count: { P: counts.code.P, B: counts.code.B, C: counts.code.C, U: counts.code.U }, cur: S.codefam && CODEFAM.find(c => c.key === S.codefam)?.label, keys: CODEFAM.map(c => c.key) }
+    { id: 'kind', title: '📝 资料类型', list: KINDS, count: counts.kind, cur: S.kind }
   ];
 
   const wrap = $('#tree');
@@ -591,8 +580,7 @@ function render() {
 
   const titles = { all: '全部资料', recent: '最近上传', mine: '我上传的' };
   let t = titles[S.nav] || '资料';
-  if (S.codefam) t = S.codefam + ' 类故障码';
-  else if (S.kind) t = S.kind;
+  if (S.kind) t = S.kind;
   else if (S.afterModel) t = [S.after, S.afterModel].filter(Boolean).join(' · ');
   else if (S.after) t = S.after;
   else if (S.systemModel) t = [S.systemCat, S.system, S.systemModel].filter(Boolean).join(' · ');
@@ -608,11 +596,9 @@ function render() {
 
   // 筛选 chips
   const chips = [];
-  [['brand', '品牌'], ['model', '车型'], ['engine', '发动机'], ['engineModel', '发动机型号'], ['systemCat', '电控大类'], ['system', '系统'], ['systemModel', '电控型号'], ['after', '后处理'], ['afterModel', '后处理型号'], ['kind', '类型'], ['codefam', '故障码']].forEach(([k, label]) => {
+  [['brand', '品牌'], ['model', '车型'], ['engine', '发动机'], ['engineModel', '发动机型号'], ['systemCat', '电控大类'], ['system', '系统'], ['systemModel', '电控型号'], ['after', '后处理'], ['afterModel', '后处理型号'], ['kind', '类型']].forEach(([k, label]) => {
     if (S[k]) {
-      let v = S[k];
-      if (k === 'codefam') v = CODEFAM.find(c => c.key === S[k])?.label || S[k];
-      chips.push(`<span class="chip">${label}: <b>${esc(v)}</b><i data-x="${k}">✕</i></span>`);
+      chips.push(`<span class="chip">${label}: <b>${esc(S[k])}</b><i data-x="${k}">✕</i></span>`);
     }
   });
   if (S.q) chips.push(`<span class="chip">关键词: <b>${esc(S.q)}</b><i data-x="q">✕</i></span>`);
@@ -2468,7 +2454,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 $('#dFull').onclick = () => openViewer(S.cur);
-$$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.model = S.engine = S.engineModel = S.systemCat = S.system = S.systemModel = S.after = S.afterModel = S.kind = S.codefam = null; S.openBrand = S.openEngine = S.openSystem = S.openSysModel = S.openAfter = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
+$$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.model = S.engine = S.engineModel = S.systemCat = S.system = S.systemModel = S.after = S.afterModel = S.kind = null; S.openBrand = S.openEngine = S.openSystem = S.openSysModel = S.openAfter = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
 $('#btnMenu').onclick = (e) => { e.stopPropagation(); $('#sidebar').classList.toggle('open'); };
 $('.main').addEventListener('click', (e) => { if (innerWidth <= 860 && !e.target.closest('.card')) $('#sidebar').classList.remove('open'); });
 $$('[data-view]').forEach(b => b.onclick = () => {

@@ -3,9 +3,15 @@
  * 列表 /api/items：网络优先，断网回上次缓存的列表；
  * 看过的文件 /api/file/<id>：缓存下来，没网也能再看（只缓存 inline 预览，?dl=1 下载不缓存，
  * 单个文件超过 50MB 不缓存，文件缓存最多留 40 个，满了删最早的）；
- * 上传 / 写接口一律不拦截、不缓存。 */
-const SHELL = 'rh-shell-v1';
-const FILES = 'rh-files-v1';
+ * 上传 / 写接口一律不拦截、不缓存。
+ *
+ * 教训（2026-12-10，v1 的 bug）：PDF 预览是按 256KB 一段一段取的（Range 请求），
+ * v1 对 /api/file/ 一律 cache-first，又不区分 Range——Cache 的匹配只看 URL 不看
+ * Range 头，于是缓存里的整份 200 会被拿去回每一段 Range 请求，pdf.js 每段都拿到
+ * 文件开头的同一段字节，拼出来的文件是错的，预览就报“PDF 渲染失败”。
+ * 所以：带 Range 头的请求一律不拦截、直接走网络；只缓存状态码 200 的完整响应。 */
+const SHELL = 'rh-shell-v2';
+const FILES = 'rh-files-v2';
 const APP_SHELL = [
   '/', '/index.html', '/manifest.webmanifest',
   '/codes.js', '/fc-codes.js', '/bosch-codes.js',
@@ -51,14 +57,17 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  /* 看过的文件：缓存优先（只缓存 inline 预览；下载和超大文件不缓存） */
+  /* 看过的文件：缓存优先（只缓存 inline 预览；下载和超大文件不缓存）。
+   * 带 Range 头的分段请求一律不拦截：缓存匹配只看 URL，整份 200 一旦被拿去回
+   * Range 请求，pdf.js 每段都会拿到文件开头的同一段字节，预览直接渲染失败。 */
   if (u.pathname.startsWith('/api/file/')) {
     if (u.searchParams.has('dl')) return;   // 下载走网络，不缓存
+    if (request.headers.get('range')) return;   // 分段请求走网络，不缓存、不命中
     e.respondWith(
       caches.match(request).then(async (hit) => {
         if (hit) return hit;
         const res = await fetch(request);
-        if (res.ok) {
+        if (res.status === 200) {   // 只要完整响应；206 分段响应不进缓存
           const len = Number(res.headers.get('content-length') || 0);
           if (!len || len <= 50 * 1024 * 1024) {
             const c = await caches.open(FILES);
