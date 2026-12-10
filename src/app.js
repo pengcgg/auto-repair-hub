@@ -44,11 +44,11 @@ const AFTER_MODELS = {
   '康明斯 ACM': ['ACM'],
   /* 潍柴自主：潍柴自己的 DCU 叫 DCU1 */
   '潍柴自主': ['DCU1'],
-  '玉柴三立': ['玉柴三立'],
+  '玉柴三立': [],
   /* 天纳克：DCU1.0 / DCU7.0 / Tenneco 7.1 / Tenneco 1.5 / Tenneco ACU */
   '天纳克': ['DCU1.0','DCU7.0','Tenneco 7.1','Tenneco 1.5','Tenneco ACU'],
   /* 凯龙：KL_KX_303（尿素泵集成 DCU） */
-  '凯龙': ['凯龙1代','凯龙2.0','凯龙2.1','凯龙3.5'],
+  '凯龙': ['KL_KX_303'],
   /* 重汽：自制 SCR 一代 / 二代 / 三代 / VI（系统代别） */
   '重汽': ['自制SCR 一代','自制SCR 二代','自制SCR 三代','自制SCR VI'],
   /* 艾可蓝：ActNOx2.0 / 2.1 / 3.0 / 3.1（系统代号） */
@@ -63,7 +63,7 @@ const AFTER_MODELS = {
   '合肥神舟': [],
   '洛特福': [],
   /* 凯德斯：KDS3.1（系统代号，尿素泵集成 DCU） */
-  '凯德斯': ['KDS3.1','KDS4.1','KDS5.1'],
+  '凯德斯': ['KDS3.1'],
   /* 恒和国六和恒和-福爱是同一家，型号一样 */
   '恒和国六': ['Henghe-SCR A1.0','Henghe-SCR L1.0','FAI SCR-A','FAI SCR-L'],
   '凯瑞伟柯斯': [],
@@ -126,7 +126,7 @@ const SYSTEM_MODELS = {
 };
 const ALL_SYSTEM_MODELS = Object.keys(SYSTEM_MODELS).reduce((a, b) => a.concat(SYSTEM_MODELS[b].map(m => ({ v: m, label: b + ' · ' + m }))), []);
 /* 资料类型：维修案例笔记 / 保险盒（保险丝·继电器）定义 */
-const KINDS = ['整车原理图','驾驶室原理图','底盘原理图','发动机原理图','ECU原理图','SCR原理图','案例笔记','保险盒定义','康明斯标定'];
+const KINDS = ['整车原理图','驾驶室原理图','底盘原理图','发动机原理图','SCR 原理图','案例笔记','保险盒定义','康明斯标定'];
 /* 故障码数据统一放在 codes.js（独立数据文件），本文件只负责查询与渲染 */
 
 
@@ -1717,7 +1717,7 @@ const PICKERS = {
   fSystem: { title: '电控系统', ph: '不指定', list: SYSTEMS },
   fAfter: { title: '后处理', ph: '不指定', list: AFTER },
   fKind: { title: '资料类型', ph: '不指定', list: KINDS },
-  codeSys: { title: '故障码系统', ph: '全部系统', list: ['P 动力总成', 'B 车身', 'C 底盘', 'U 网络通信'] }
+  codeSys: { title: '故障码系统', ph: '全部系统', list: [] }
 };
 
 let pkCb = null;
@@ -2114,11 +2114,11 @@ function loadCodeDb() {
     .then(() => loadOne('/fc-codes.js').catch(() => null))
     .then(() => loadOne('/bosch-codes.js').catch(() => null))
     .then(() => {
-      if (typeof SPN_CODES === 'undefined' || typeof CODES === 'undefined') {
+      if (typeof SPN_CODES === 'undefined') {
         CODE_DB_P = null; throw new Error('数据格式不对');
       }
       CODE_DB = {
-        groups: CODE_GROUPS, systems: CODE_SYSTEMS, spn: SPN_CODES, obd: CODES,
+        groups: CODE_GROUPS, systems: CODE_SYSTEMS, spn: SPN_CODES,
         fc: typeof FC_CODES === 'undefined' ? [] : FC_CODES,
         fcparts: typeof FC_PARTS === 'undefined' ? [] : FC_PARTS,
         bosch: typeof BOSCH_CODES === 'undefined' ? [] : BOSCH_CODES,
@@ -2246,22 +2246,6 @@ function renderCodes() {
     return;
   }
 
-  if (CT.tab === 'obd') {
-    const list = CODE_DB.obd.filter(c => {
-      if (CT.sys && c[2] !== CT.sys) return false;
-      if (!q) return true;
-      return (c[0] + ' ' + c[1] + ' ' + c[3]).toLowerCase().includes(q);
-    });
-    meta.textContent = list.length
-      ? `OBD 通用码　匹配 ${list.length} 条`
-      : (/^\d{2,7}$/.test(q) ? 'OBD 码表里没这条，切到「商用车 SPN/FMI」按 SPN 查' : '匹配 0 条，换个码或关键词试试');
-    box.innerHTML = list.slice(0, CT.max).map(c => `
-      <div class="coderow"><div class="codekey">${esc(c[0])}</div>
-      <div class="codebody"><b>${esc(c[1])}</b><p>${esc(c[3])}</p></div></div>`).join('')
-      || '<div class="hint" style="padding:20px;text-align:center">没找到，换个码或关键词</div>';
-    return;
-  }
-
   const words = q ? q.split(/\s+/).filter(Boolean) : [];
   const numOnly = /^\d{1,7}$/.test(q);
   const hayOf = (c) => {
@@ -2291,7 +2275,7 @@ function renderCodes() {
 
   meta.textContent = total
     ? `商用车 SPN/FMI　匹配 ${total} 条${total > CT.max ? `，显示前 ${CT.max} 条，加关键词或选系统缩小范围` : ''}`
-    : (/^[PBCU]\d{3,5}$/i.test(q) ? '这是 OBD 码，切到「OBD 通用码」标签查' : '匹配 0 条，换个 SPN 编号或关键词试试');
+    : '匹配 0 条，换个 SPN 编号或关键词试试';
 
   const fcQ = /^(?:fc)?(\d{1,6})$/i.exec(q);
   const fcHits = (q && fcQ)
@@ -2316,21 +2300,17 @@ function renderCodes() {
 
 function paintCodeTabs() {
   $$('.ctab').forEach(b => b.classList.toggle('on', b.dataset.ctab === CT.tab));
-  const obd = CT.tab === 'obd';
   const cum = CT.tab === 'cummins';
   const bos = CT.tab === 'bosch';
-  $('#codeQ').placeholder = obd ? '输入故障码或关键词，如 P2002 / DPF / 失火'
-    : cum ? '输入 FC 码或关键词，如 FC1668 / 尿素泵 / NOx'
+  $('#codeQ').placeholder = cum ? '输入 FC 码或关键词，如 FC1668 / 尿素泵 / NOx'
     : bos ? '输入 P 码 / 闪码 / 关键词，如 P0403-12 / 354 / EGR'
     : '输入 SPN / 关键词，如 1761 / 尿素 / DPF / 增压';
   const wrap = $('#codeSys').closest('.picker');
   if (wrap) wrap.style.display = '';
   if (CODE_DB) {
-    PICKERS.codeSys.ph = obd ? '全部故障码族' : cum ? '全部部件' : '全部系统';
+    PICKERS.codeSys.ph = cum ? '全部部件' : '全部系统';
     if (bos) PICKERS.codeSys.ph = '全部系统';
-    PICKERS.codeSys.list = obd
-      ? [{ v: 'P', label: 'P 动力总成' }, { v: 'B', label: 'B 车身' }, { v: 'C', label: 'C 底盘' }, { v: 'U', label: 'U 网络通信' }]
-      : cum
+    PICKERS.codeSys.list = cum
         ? (CODE_DB.fcparts.length ? CODE_DB.fcparts : ['尿素泵', '尿素喷嘴', 'UQS', 'NOx', 'EGTS', '压差传感器']).map(p => ({ v: p, label: p }))
         : bos
           ? (CODE_DB.boschparts.length ? CODE_DB.boschparts : ['后处理 SCR', 'EGR 系统', '燃油系统', 'CAN 通讯']).map(p => ({ v: p, label: p }))
