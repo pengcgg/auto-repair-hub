@@ -351,8 +351,21 @@ export default {
         const num = Number(url.searchParams.get('part') || 0);
         if (!key || !uploadId || !(num >= 1)) return json({ error: '分片参数不对' }, 400);
         const mpu = env.BUCKET.resumeMultipartUpload(key, uploadId);
-        const part = await mpu.uploadPart(num, req.body);
+        /* 直接把请求体流传给 R2 会报 "cannot mutate readonly variable"，先落成一块内存再交上去 */
+        const buf = await req.arrayBuffer();
+        const part = await mpu.uploadPart(num, buf);
         return json({ ok: true, partNumber: part.partNumber, etag: part.etag });
+      }
+
+      /* 放弃一个分片任务（上传中断时清理，避免残留占用） */
+      if (p === '/api/upload/abort' && req.method === 'POST') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const body = await req.json().catch(() => ({}));
+        try {
+          const mpu = env.BUCKET.resumeMultipartUpload(String(body.key || ''), String(body.uploadId || ''));
+          await mpu.abort();
+        } catch { }
+        return json({ ok: true });
       }
 
       if (p === '/api/upload/complete' && req.method === 'POST') {
