@@ -1099,10 +1099,10 @@ function autoFill() {
       : '：文件名里没认出分类，你手动选一下';
 }
 
-const MAX_UPLOAD = 90 * 1024 * 1024;      // Worker 请求体上限（免费版 100MB），留点余量
+const MAX_UPLOAD = 2 * 1024 * 1024 * 1024; // 分片上传后不再受单次请求体限制，2GB 以内都能传
 function addFiles(fs) {
   fs.forEach(f => {
-    if (f.size > MAX_UPLOAD) { toast(`《${f.name}》${fmtSize(f.size)}，超过 90MB 传不上去`, true); return; }
+    if (f.size > MAX_UPLOAD) { toast(`《${f.name}》${fmtSize(f.size)}，超过 2GB 传不上去`, true); return; }
     S.files.push(f);
   });
   renderFiles();
@@ -1311,7 +1311,54 @@ $('#btnDoUpload').onclick = async () => {
   }
 };
 
+/* ================= 分片上传（大文件） =================
+ * Worker 单次请求体上限 100MB。原文件 100MB+ 时切片上传，服务端用 R2 分片任务合并，
+ * 存进去的就是原始字节，不重新编码、不压缩。
+ */
+const CHUNK_SIZE = 32 * 1024 * 1024;
+
+async function uploadBig(file, meta) {
+  const key = S.key;
+  const ct = file.type || 'application/octet-stream';
+  const initRes = await fetch('/api/upload/init', {
+    method: 'POST',
+    headers: { 'x-admin-key': key, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: meta.fileName, type: ct, size: file.size })
+  });
+  const init = await initRes.json().catch(() => ({}));
+  if (initRes.status === 401) { toast('密钥不对', true); openAuth(); }
+  if (!init.ok) throw new Error(init.error || '初始化失败 (' + initRes.status + ')');
+
+  const total = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+  const parts = [];
+  for (let n = 1; n <= total; n++) {
+    const start = (n - 1) * CHUNK_SIZE;
+    const blob = file.slice(start, Math.min(start + CHUNK_SIZE, file.size));
+    $('#upStatus').textContent = `上传 ${meta.title} ${n}/${total} 片`;
+    const r = await fetch(`/api/upload/part?part=${n}&key=${encodeURIComponent(init.key)}&uploadId=${encodeURIComponent(init.uploadId)}`, {
+      method: 'PUT',
+      headers: { 'x-admin-key': key, 'content-type': 'application/octet-stream' },
+      body: blob
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) throw new Error(j.error || `第 ${n} 片失败 (${r.status})`);
+    parts.push({ partNumber: j.partNumber, etag: j.etag });
+  }
+  const doneRes = await fetch('/api/upload/complete', {
+    method: 'POST',
+    headers: { 'x-admin-key': key, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      key: init.key, uploadId: init.uploadId, id: init.id,
+      name: meta.fileName, type: ct, size: file.size, parts, meta
+    })
+  });
+  const done = await doneRes.json().catch(() => ({}));
+  if (!done.ok) throw new Error(done.error || '合并失败 (' + doneRes.status + ')');
+}
+
 function uploadOne(file, meta) {
+  /* 大文件走分片：一次请求体放不下（>100MB）也不会被砍，原文件多大传多大 */
+  if (file.size > 60 * 1024 * 1024) return uploadBig(file, meta);
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', '/api/upload');

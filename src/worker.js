@@ -4,6 +4,7 @@
  */
 
 const INDEX_KEY = '_meta/index.json';
+const ITEM_PREFIX = '_meta/items/';   // 每条资料单独再存一份（追加写，不会被互相覆盖）
 const JSON_CT = 'application/json;charset=utf-8';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -95,6 +96,60 @@ async function mutateIndex(env, fn) {
   throw new Error('索引写入冲突，重试用尽');
 }
 
+/* ---------- 逐条文档：索引的保险绳 ----------
+ * 单份索引靠「读最新→条件写」防并发，但只要有一次写入被别的路径覆盖，
+ * 整批条目就集体消失（文件还在 R2，列表里看不见）。所以每条资料另存一份，
+ * 自愈时按 id 合回索引，元信息一点不丢。
+ */
+async function putItemDoc(env, item) {
+  try {
+    await env.BUCKET.put(ITEM_PREFIX + item.id + '.json', JSON.stringify(item), {
+      httpMetadata: { contentType: 'application/json' }
+    });
+  } catch { /* 保险绳坏了不影响主流程 */ }
+}
+
+async function delItemDoc(env, id) {
+  try { await env.BUCKET.delete(ITEM_PREFIX + id + '.json'); } catch { }
+}
+
+let _healAt = 0;
+async function healIndex(env) {
+  /* 先用（有缓存的）索引判断要不要干活：索引整个空了就立刻救，其余最多 60 秒查一次 */
+  const cached = await loadIndex(env);
+  if (cached.items.length && Date.now() - _healAt < 60000) return;
+  _healAt = Date.now();
+  let cursor, keys = [];
+  try {
+    for (let i = 0; i < 6; i++) {
+      const r = await env.BUCKET.list({ prefix: ITEM_PREFIX, cursor, limit: 1000 });
+      keys.push(...r.objects.map(o => o.key));
+      if (r.truncated && r.cursor) cursor = r.cursor; else break;
+    }
+  } catch { return; }
+  if (!keys.length) return;
+  const { d } = await readIndexRaw(env);
+  const have = new Set(d.items.map(x => x.id));
+  const miss = keys.filter(k => !have.has(k.slice(ITEM_PREFIX.length, -5)));
+  if (!miss.length) return;
+  const docs = [];
+  for (const k of miss) {
+    try {
+      const o = await env.BUCKET.get(k);
+      if (!o) continue;
+      const it = JSON.parse(await o.text());
+      if (it && it.id) docs.push(it);
+    } catch { }
+  }
+  if (!docs.length) return;
+  docs.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  await mutateIndex(env, idx => {
+    const has = new Set(idx.items.map(x => x.id));
+    for (const it of docs) if (!has.has(it.id)) idx.items.push(it);
+    idx.items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  });
+}
+
 /* 文件版本戳：文件被覆盖后 etag 跟着变，避免手机一直吃旧缓存 */
 function stampOf(item) {
   const t = item.updatedAt || item.createdAt || 0;
@@ -149,6 +204,23 @@ function safeName(n) {
 function disp(kind, name) {
   const ascii = name.replace(/[^\x20-\x7e]/g, '_');
   return `${kind}; filename="${ascii}"; filename*=UTF-8''${enc(name)}`;
+}
+
+/* 统一建条目（单次 PUT 与分片上传共用同一套字段） */
+function makeItem(meta, { id, key, name, ct, size }) {
+  meta = meta || {};
+  return {
+    id,
+    title: String(meta.title || name).slice(0, 200),
+    brand: String(meta.brand || ''), series: String(meta.series || ''), year: String(meta.year || ''),
+    engine: String(meta.engine || ''), system: String(meta.system || ''), after: String(meta.after || ''),
+    kind: String(meta.kind || ''), code: String(meta.code || '').toUpperCase(),
+    tags: Array.isArray(meta.tags) ? meta.tags.slice(0, 12) : [],
+    note: (meta.note || '').slice(0, 1000),
+    fileName: name, fileType: ct, size: Number(size) || 0, key,
+    owner: meta.owner || '',
+    createdAt: new Date().toISOString()
+  };
 }
 
 /* ---------- 主逻辑 ---------- */
@@ -214,6 +286,7 @@ export default {
 
       /* 列表 */
       if (p === '/api/items' && req.method === 'GET') {
+        try { await healIndex(env); } catch { }
         const idx = await loadIndex(env);
         return json({ items: idx.items });
       }
@@ -223,7 +296,7 @@ export default {
         return authed(req, env) ? json({ ok: true }) : json({ error: '密钥不对' }, 401);
       }
 
-      /* 上传 */
+      /* 上传（小文件：一次 PUT） */
       if (p === '/api/upload' && req.method === 'PUT') {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
         let meta = {};
@@ -239,21 +312,134 @@ export default {
           customMetadata: { id, name }
         });
 
-        const item = {
-          id,
-          title: String(meta.title || name).slice(0, 200),
-          brand: String(meta.brand || ''), series: String(meta.series || ''), year: String(meta.year || ''),
-          engine: String(meta.engine || ''), system: String(meta.system || ''), after: String(meta.after || ''),
-          kind: String(meta.kind || ''), code: String(meta.code || '').toUpperCase(),
-          tags: Array.isArray(meta.tags) ? meta.tags.slice(0, 12) : [],
-          note: (meta.note || '').slice(0, 1000),
-          fileName: name, fileType: ct, size: (put && put.size) || size || 0, key,
-          owner: meta.owner || '',
-          createdAt: new Date().toISOString()
-        };
-
+        const item = makeItem(meta, { id, key, name, ct, size: (put && put.size) || size || 0 });
+        await putItemDoc(env, item);
         await withLock(() => mutateIndex(env, idx => { idx.items.unshift(item); }));
         return json({ ok: true, item });
+      }
+
+      /* ---------- 大文件分片上传（原文件多大传多大，不压缩） ----------
+       * Worker 单次请求体上限 100MB，所以超过这个量必须切片：
+       * init 建分片任务 → part 逐片上传 → complete 合并落库。
+       */
+      if (p === '/api/upload/init' && req.method === 'POST') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const body = await req.json().catch(() => ({}));
+        const name = safeName(String(body.name || 'file'));
+        const id = crypto.randomUUID();
+        const key = `files/${id}/${name}`;
+        const ct = String(body.type || 'application/octet-stream');
+        const mpu = await env.BUCKET.createMultipartUpload(key, {
+          httpMetadata: { contentType: ct, contentDisposition: disp('inline', name) },
+          customMetadata: { id, name }
+        });
+        return json({ ok: true, id, key, name, uploadId: mpu.uploadId });
+      }
+
+      if (p === '/api/upload/part' && req.method === 'PUT') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const key = url.searchParams.get('key') || '';
+        const uploadId = url.searchParams.get('uploadId') || '';
+        const num = Number(url.searchParams.get('part') || 0);
+        if (!key || !uploadId || !(num >= 1)) return json({ error: '分片参数不对' }, 400);
+        const mpu = env.BUCKET.resumeMultipartUpload(key, uploadId);
+        const part = await mpu.uploadPart(num, req.body);
+        return json({ ok: true, partNumber: part.partNumber, etag: part.etag });
+      }
+
+      if (p === '/api/upload/complete' && req.method === 'POST') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const body = await req.json().catch(() => ({}));
+        const key = String(body.key || '');
+        const uploadId = String(body.uploadId || '');
+        const parts = (Array.isArray(body.parts) ? body.parts : [])
+          .map(x => ({ partNumber: Number(x.partNumber), etag: String(x.etag || '') }))
+          .filter(x => x.partNumber >= 1 && x.etag)
+          .sort((a, b) => a.partNumber - b.partNumber);
+        if (!key || !uploadId || !parts.length) return json({ error: '合并参数不对' }, 400);
+        const mpu = env.BUCKET.resumeMultipartUpload(key, uploadId);
+        const obj = await mpu.complete(parts);
+        const name = safeName(String(body.name || key.split('/').pop()));
+        const id = String(body.id || (key.split('/')[1] || ''));
+        const ct = String(body.type || 'application/octet-stream');
+        const item = makeItem(body.meta, { id, key, name, ct, size: (obj && obj.size) || Number(body.size) || 0 });
+        await putItemDoc(env, item);
+        await withLock(() => mutateIndex(env, idx => { idx.items.unshift(item); }));
+        return json({ ok: true, item });
+      }
+
+      /* ---------- 维护：列出存储对象（核对/重建索引用） ---------- */
+      if (p === '/api/admin/list' && req.method === 'GET') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const prefix = url.searchParams.get('prefix') || 'files/';
+        let cursor, objs = [];
+        for (let i = 0; i < 20; i++) {
+          const r = await env.BUCKET.list({ prefix, cursor, limit: 1000, include: ['customMetadata', 'httpMetadata'] });
+          for (const o of r.objects) {
+            objs.push({
+              key: o.key, size: o.size, uploaded: o.uploaded,
+              name: (o.customMetadata || {}).name || '', id: (o.customMetadata || {}).id || '',
+              ct: (o.httpMetadata || {}).contentType || ''
+            });
+          }
+          if (r.truncated && r.cursor) cursor = r.cursor; else break;
+        }
+        return json({ count: objs.length, objects: objs });
+      }
+
+      /* ---------- 维护：把存储里的文件按 id 补回索引 ---------- */
+      if (p === '/api/admin/repair' && req.method === 'POST') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const body = await req.json().catch(() => ({}));
+        const metaMap = body.meta || {};        // { 文件名: 元信息 }
+        const { d } = await readIndexRaw(env);
+        const have = new Set(d.items.map(x => x.id));
+        const haveName = new Set(d.items.map(x => x.fileName));
+        const adding = [];
+
+        if (Array.isArray(body.entries)) {
+          /* 由调用方指定要补的条目（可精确控制、避免重复） */
+          for (const e of body.entries) {
+            const id = String(e.id || (String(e.key || '').split('/')[1] || ''));
+            const name = safeName(String(e.name || String(e.key || '').split('/').pop()));
+            if (!id || !e.key || have.has(id) || haveName.has(name)) continue;
+            adding.push(makeItem(e.meta || metaMap[name] || {}, {
+              id, key: String(e.key), name,
+              ct: String(e.ct || 'application/octet-stream'), size: Number(e.size) || 0
+            }));
+            have.add(id); haveName.add(name);
+          }
+        } else {
+          /* 兜底：整桶扫一遍，按文件名去重（同名留最大的一份，通常是原件） */
+          let cursor, objs = [];
+          for (let i = 0; i < 20; i++) {
+            const r = await env.BUCKET.list({ prefix: 'files/', cursor, limit: 1000, include: ['customMetadata', 'httpMetadata'] });
+            objs.push(...r.objects);
+            if (r.truncated && r.cursor) cursor = r.cursor; else break;
+          }
+          const byName = new Map();
+          for (const o of objs) {
+            const id = (o.customMetadata || {}).id || (o.key.split('/')[1] || '');
+            if (!id || have.has(id)) continue;
+            const name = safeName((o.customMetadata || {}).name || o.key.split('/').pop());
+            if (haveName.has(name)) continue;
+            const prev = byName.get(name);
+            if (!prev || o.size > prev.size) byName.set(name, { id, key: o.key, name, size: o.size, o });
+          }
+          for (const v of byName.values()) {
+            const ct = ((v.o.httpMetadata || {}).contentType) || 'application/octet-stream';
+            adding.push(makeItem(metaMap[v.name] || {}, { id: v.id, key: v.key, name: v.name, ct, size: v.size }));
+          }
+        }
+
+        if (!adding.length) return json({ ok: true, added: 0, total: d.items.length });
+        await mutateIndex(env, idx => {
+          const has = new Set(idx.items.map(x => x.id));
+          for (const it of adding) if (!has.has(it.id)) idx.items.push(it);
+          idx.items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+        });
+        for (const it of adding) await putItemDoc(env, it);
+        return json({ ok: true, added: adding.length, total: d.items.length + adding.length });
       }
 
       /* 删除 */
@@ -267,6 +453,7 @@ export default {
         }));
         if (!res) return json({ error: '没找到这条' }, 404);
         if (res.key) await env.BUCKET.delete(res.key);
+        await delItemDoc(env, res.id);
         return json({ ok: true });
       }
 
