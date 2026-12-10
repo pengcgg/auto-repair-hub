@@ -203,6 +203,8 @@ function etagOf(src, tag) {
 }
 /* 首页指纹：部署后页面内容变了 etag 跟着变，旧缓存不会钉死 */
 const HTML_ETAG = etagOf(INDEX_HTML, 'html');
+/* 首页字节数：显式给 content-length，避免 Cloudflare 以 chunked 方式回包时把 etag 吞掉 */
+const HTML_LEN = new TextEncoder().encode(INDEX_HTML).length;
 
 /* 静态资源（码表、PDF 引擎）走 ASSETS 绑定，不再内联进主脚本。
    wrangler 的 [assets] 默认先匹配静态文件，所以 /codes.js 这类请求通常
@@ -253,7 +255,7 @@ export default {
          60 秒后只发一次带 etag 的校验，没变就回 304（几乎零流量），部署后 etag
          跟着内容变，旧页面不会被钉死 */
       if (p === '/' || p === '/index.html') {
-        const h = { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'public, max-age=60, must-revalidate', 'etag': HTML_ETAG };
+        const h = { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'public, max-age=60, must-revalidate', 'etag': HTML_ETAG, 'content-length': String(HTML_LEN) };
         if (req.headers.get('if-none-match') === HTML_ETAG) {
           return new Response(null, { status: 304, headers: h });
         }
