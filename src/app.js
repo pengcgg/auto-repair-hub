@@ -1289,9 +1289,12 @@ $('#dDelete').onclick = async () => {
     const r = await fetch('/api/items/' + S.cur.id, { method: 'DELETE', headers: { 'x-admin-key': S.key } });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || '删除失败');
+    // 本地先把条目拿掉，不立刻整表重拉（同上传：服务端缓存最多旧 60 秒，立刻重拉可能把删掉的又闪回来；60 秒轮询再对账）
+    const id = S.cur.id;
+    S.items = S.items.filter(x => x.id !== id);
     closeDetail();   // 先关弹窗回原位，再刷新列表；列表刷新完 render() 也会再回一次原位
     toast('已删除');
-    loadItems();
+    render();
   } catch (e) { toast(e.message, true); }
 };
 
@@ -1869,6 +1872,7 @@ $('#btnDoUpload').onclick = async () => {
   Object.keys(FID).forEach(k => { const el = $('#' + FID[k]); manual[k] = !!(el && el.dataset.manual === '1'); });
 
   let ok = 0, fail = 0;
+  const added = [];
   for (let i = 0; i < S.files.length; i++) {
     const f = S.files[i];
     const per = parseName(f.name);
@@ -1880,19 +1884,22 @@ $('#btnDoUpload').onclick = async () => {
     if (!manual.tags) m.tags = per.tags.slice(0, 6);
     $('#upStatus').textContent = `上传中 ${i + 1}/${S.files.length}：${f.name}`;
     try {
-      await uploadOne(f, m);
+      const it = await uploadOne(f, m);
+      if (it) added.push(it);
       ok++;
     } catch (e) { fail++; console.error(e); }
   }
   $('#upStatus').textContent = `完成 ${ok} 个${fail ? `，失败 ${fail} 个` : ''}`;
   btn.disabled = false;
   if (ok) {
+    // 刚传完的条目直接插进列表，不立刻整表重拉：服务端索引缓存在各 isolate 里
+    // 最多旧 60 秒，立刻重拉可能撞上还没刷新的缓存、把刚传的条目闪掉；60 秒轮询会再对账
+    if (added.length) { S.items = [...added.map(normalizeItem), ...S.items]; render(); }
     S.files = []; renderFiles();
     $('#fTitle').value = ''; $('#fCode').value = ''; $('#fTags').value = '';
     ['fTitle', 'fCode', 'fTags'].forEach(id => { const el = $('#' + id); if (el) { delete el.dataset.manual; delete el.dataset.auto; } });
     $('#autoHint').hidden = true; $('#fNote').value = '';
     setTimeout(() => { $('#mUpload').hidden = true; $('#upStatus').textContent = ''; }, 900);
-    loadItems();
   }
 };
 
@@ -1939,6 +1946,7 @@ async function uploadBig(file, meta) {
   });
   const done = await doneRes.json().catch(() => ({}));
   if (!done.ok) throw new Error(done.error || '合并失败 (' + doneRes.status + ')');
+  return done.item || null;
 }
 
 function uploadOne(file, meta) {
@@ -1955,7 +1963,11 @@ function uploadOne(file, meta) {
       if (e.lengthComputable) $('#upStatus').textContent = `上传 ${meta.title} ${Math.round(e.loaded / e.total * 100)}%`;
     };
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      if (xhr.status >= 200 && xhr.status < 300) {
+        let item = null;
+        try { item = JSON.parse(xhr.responseText).item || null; } catch (_) { }
+        resolve(item);
+      }
       else {
         let m = '上传失败'; try { m = JSON.parse(xhr.responseText).error || m; } catch (_) { }
         if (xhr.status === 401 || xhr.status === 403) { toast('密钥不对', true); openAuth(); }

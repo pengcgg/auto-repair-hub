@@ -20,8 +20,11 @@ function withLock(fn) {
   return p;
 }
 
-/* 索引内存缓存：同 isolate 内 15 秒复用，省掉每次预览都先去 R2 读一遍索引的往返 */
-const IDX_TTL = 15000;
+/* 索引内存缓存：同 isolate 内 60 秒复用，省掉每次预览都先去 R2 读一遍索引的往返。
+   写路径（saveIndex / mutateIndex）都会同步刷新这份缓存，所以上传、编辑、删除后
+   同一个 isolate 读到的立刻就是新的；别的 isolate 最多旧 60 秒，前端上传/删除后
+   本地先把列表改好，60 秒轮询再对账，不会闪回旧数据 */
+const IDX_TTL = 60000;
 let _idxCache = null;
 let _idxInflight = null;
 
@@ -198,6 +201,20 @@ function etagOf(src, tag) {
   for (let i = 0; i < src.length; i += 7) h = ((h * 33) ^ src.charCodeAt(i)) >>> 0;
   return `"${tag}-${src.length.toString(36)}-${h.toString(36)}"`;
 }
+/* 首页指纹：部署后页面内容变了 etag 跟着变，旧缓存不会钉死 */
+const HTML_ETAG = etagOf(INDEX_HTML, 'html');
+
+/* 静态资源（码表、PDF 引擎）走 ASSETS 绑定，不再内联进主脚本。
+   wrangler 的 [assets] 默认先匹配静态文件，所以 /codes.js 这类请求通常
+   根本到不了 Worker；这里留作兜底（比如配置改成先跑 Worker 时） */
+async function serveAsset(env, req, path, maxAge) {
+  if (!env.ASSETS) return new Response('// 静态资源未配置', { status: 503, headers: { 'content-type': 'application/javascript' } });
+  const res = await env.ASSETS.fetch(new Request(new URL(path, req.url)));
+  if (!res || res.status === 404) return new Response('// 未找到', { status: 404, headers: { 'content-type': 'application/javascript' } });
+  const h = new Headers(res.headers);
+  h.set('cache-control', `public, max-age=${maxAge}`);
+  return new Response(res.body, { status: res.status, headers: h });
+}
 function safeName(n) {
   return String(n || 'file').replace(/[\\/:*?"<>|\r\n\t]/g, '_').slice(0, 120) || 'file';
 }
@@ -232,58 +249,29 @@ export default {
     const p = url.pathname;
 
     try {
-      /* 静态页 */
+      /* 静态页：60 秒短缓存 + etag。重复进站 60 秒内不用重新拉 160KB；
+         60 秒后只发一次带 etag 的校验，没变就回 304（几乎零流量），部署后 etag
+         跟着内容变，旧页面不会被钉死 */
       if (p === '/' || p === '/index.html') {
-        return new Response(INDEX_HTML, {
-          headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-cache' }
-        });
+        const h = { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'public, max-age=60, must-revalidate', 'etag': HTML_ETAG };
+        if (req.headers.get('if-none-match') === HTML_ETAG) {
+          return new Response(null, { status: 304, headers: h });
+        }
+        return new Response(INDEX_HTML, { headers: h });
       }
 
-      /* 故障码数据库（独立数据文件，前端按需加载） */
-      if (p === '/codes.js') {
-        return new Response(CODES_SRC, {
-          headers: {
-            'content-type': 'application/javascript;charset=utf-8',
-            'cache-control': 'public, max-age=3600',
-            'etag': etagOf(CODES_SRC, 'codes')
-          }
-        });
-      }
+      /* 故障码数据库（public/ 静态资源，前端按需加载） */
+      if (p === '/codes.js') return serveAsset(env, req, p, 3600);
 
-      /* 康明斯 FC 码库（独立数据文件，前端按需加载） */
-      if (p === '/fc-codes.js') {
-        return new Response(FC_SRC, {
-          headers: {
-            'content-type': 'application/javascript;charset=utf-8',
-            'cache-control': 'public, max-age=3600',
-            'etag': etagOf(FC_SRC, 'fc')
-          }
-        });
-      }
+      /* 康明斯 FC 码库（public/ 静态资源，前端按需加载） */
+      if (p === '/fc-codes.js') return serveAsset(env, req, p, 3600);
 
-      /* 解放 BOSCH 国六故障码库（独立数据文件，前端按需加载） */
-      if (p === '/bosch-codes.js') {
-        return new Response(BOSCH_SRC, {
-          headers: {
-            'content-type': 'application/javascript;charset=utf-8',
-            'cache-control': 'public, max-age=3600',
-            'etag': etagOf(BOSCH_SRC, 'bosch')
-          }
-        });
-      }
+      /* 解放 BOSCH 国六故障码库（public/ 静态资源，前端按需加载） */
+      if (p === '/bosch-codes.js') return serveAsset(env, req, p, 3600);
 
       /* PDF 渲染引擎（自托管，避免依赖外部 CDN；长缓存） */
       if (p === '/vendor/pdf.min.js' || p === '/vendor/pdf.worker.min.js') {
-        const isWorker = p.endsWith('worker.min.js');
-        const bodyStr = isWorker ? PDFJS_WORKER_SRC : PDFJS_SRC;
-        if (!bodyStr) return new Response('// 未内置', { status: 404, headers: { 'content-type': 'application/javascript' } });
-        return new Response(bodyStr, {
-          headers: {
-            'content-type': 'application/javascript;charset=utf-8',
-            'cache-control': 'public, max-age=31536000, immutable',
-            'etag': etagOf(bodyStr, isWorker ? 'pdfw' : 'pdf')
-          }
-        });
+        return serveAsset(env, req, p, 31536000);
       }
 
       /* 列表 */
