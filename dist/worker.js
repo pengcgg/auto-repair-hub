@@ -68,7 +68,9 @@ async function readIndexRaw(env) {
   let d = { version: 1, items: [] };
   let etag = null;
   if (obj) {
-    etag = obj.httpEtag || obj.etag || null;
+    // R2 的 onlyIf.etagMatches 只认不带引号的值；httpEtag 带引号，必须剥掉
+    etag = obj.etag || obj.httpEtag || null;
+    if (etag) etag = String(etag).replace(/^"+|"+$/g, '');
     try {
       d = JSON.parse(await obj.text());
       if (!Array.isArray(d.items)) d.items = [];
