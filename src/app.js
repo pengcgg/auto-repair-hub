@@ -226,6 +226,8 @@ function normalizeItem(it) {
     if (!it.after && it.afterModel) it.after = afterSupplierOfModel(it.afterModel);
     delete it.afterType;
   }
+  // 资料类型改名：旧的 'SCR 原理图'（带空格）统一成 'SCR原理图'，侧栏和搜索不再分成两类
+  if (it && it.kind === 'SCR 原理图') it.kind = 'SCR原理图';
   // 旧资料里没分类型的标定文件（.bil，或带标定号的压缩包）：自动归为康明斯标定，首页不再显示；
   // 已经手动分过类的不动，只补没分类型的
   if (it && !it.kind && isCalFileName(it.fileName || '')) {
