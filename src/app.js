@@ -1556,9 +1556,23 @@ function isCalFileName(fileName) {
   if (/\.(zip|rar|7z|tar|gz)$/i.test(name)) return !!guessCalCode(name.replace(/\.[^.]+$/, ''), name);
   return false;
 }
-function parseName(fileName) {
-  const name = String(fileName || '');
-  const base = name.replace(/\.[^.]+$/, '');          // 先去扩展名，避免 .doc 被判成 DOC 催化器
+function parseName(fileName, relPath) {
+  const p = parseNameBase(fileName);
+  // 文件夹里选的文件：自己的文件名没写明的分类，用文件夹名补（文件名优先，文件夹只填空，
+  // 这样文件夹里叫「01.pdf」「电路图.pdf」的文件也能认出来）
+  // 文件夹名不参与：标题（仍是文件名）、资料类型、标定号——避免把普通文件误归为标定
+  const dir = String(relPath || '').split('/').slice(0, -1).join(' ');
+  if (!dir) return p;
+  const fp = parseNameBase(dir, false);
+  ['brand', 'series', 'year', 'engine', 'engineModel', 'systemCat', 'system', 'systemModel', 'after', 'afterModel', 'code'].forEach(k => {
+    if (!p[k] && fp[k]) p[k] = fp[k];
+  });
+  p.tags = [...new Set([...p.tags, ...fp.tags])].slice(0, 6);
+  return p;
+}
+function parseNameBase(name, stripExt) {
+  const n = String(name || '');
+  const base = stripExt === false ? n : n.replace(/\.[^.]+$/, '');   // 文件夹名不去扩展名：「ISF2.8 资料」里的 .8 不是扩展名
   const brand = matchRule(base, BRAND_RULES);
   const engine = matchRule(base, ENGINE_RULES);
   const system = matchSystem(base);
@@ -1566,7 +1580,7 @@ function parseName(fileName) {
   // 后处理型号能反推出供应商（如 DCU17HD01 → 博世）
   const after = afterSupplierOfModel(afterModel);
   // 标定文件（.bil，或带标定号的压缩包）直接归为「康明斯标定」，优先于其他类型关键词
-  const kind = isCalFileName(name) ? '康明斯标定' : matchRule(base, KIND_RULES);
+  const kind = isCalFileName(n) ? '康明斯标定' : matchRule(base, KIND_RULES);
   const cm = base.match(/(?:^|[^A-Za-z])([PBCU])[-\s]?(\d{4})(?![0-9])/i);
   const code = cm ? (cm[1] + cm[2]).toUpperCase() : '';
   const ym = base.match(/(20\d{2})\s*(?:款|年)/) || base.match(/[（(【[]\s*(20\d{2})\s*[)）】\]]/);
@@ -1575,7 +1589,7 @@ function parseName(fileName) {
   const em = base.match(/国[三四五六]|欧[四五]|[Ee]uro\s*[IVX]+/);
   if (em) tags.push(em[0].toUpperCase());
   TYPE_TAGS.forEach(t => { if (base.includes(t)) tags.push(t); });
-  return { brand, engine, engineModel: guessEngineModel(base, engine), system, systemCat: systemCatOf(system), systemModel: guessSystemModel(base, system), after, afterModel, kind, code, calCode: guessCalCode(base, name), year, series: guessModel(base, brand) || guessSeries(base, brand), tags: [...new Set(tags)].slice(0, 6), title: base };
+  return { brand, engine, engineModel: guessEngineModel(base, engine), system, systemCat: systemCatOf(system), systemModel: guessSystemModel(base, system), after, afterModel, kind, code, calCode: guessCalCode(base, n), year, series: guessModel(base, brand) || guessSeries(base, brand), tags: [...new Set(tags)].slice(0, 6), title: base };
 }
 function summarize(p) {
   return [p.brand, p.engine || p.system, p.systemModel || p.after || p.afterModel, p.code || p.series, p.kind].filter(Boolean).slice(0, 3).join(' · ');
@@ -1608,7 +1622,7 @@ function autoFill() {
     });
     return;
   }
-  const parsed = S.files.map(f => parseName(f.name));
+  const parsed = S.files.map(f => parseName(f.name, f.webkitRelativePath));
   const pick = (k) => {
     const vals = parsed.map(p => p[k]);
     if (!vals.length || vals.some(v => !v)) return '';     // 每个文件都识别出同一值才填，避免张冠李戴
@@ -1666,7 +1680,7 @@ function addFiles(fs) {
 }
 function renderFiles() {
   $('#filelist').innerHTML = S.files.map((f, i) => {
-    const sum = summarize(parseName(f.name));
+    const sum = summarize(parseName(f.name, f.webkitRelativePath));
     const shown = f.webkitRelativePath || f.name;   // 文件夹里选的显示相对路径，方便分清同名文件
     return `<div class="fitem">
       <div class="fmain">
@@ -1954,7 +1968,7 @@ $('#btnDoUpload').onclick = async () => {
   const added = [];
   for (let i = 0; i < S.files.length; i++) {
     const f = S.files[i];
-    const per = parseName(f.name);
+    const per = parseName(f.name, f.webkitRelativePath);
     const title = baseTitle ? (S.files.length > 1 ? `${baseTitle} (${i + 1})` : baseTitle) : per.title;
     const m = { ...meta, title, fileName: f.name, fileType: f.type || '', size: f.size };
     ['brand', 'engine', 'engineModel', 'systemCat', 'system', 'systemModel', 'after', 'kind', 'code', 'calCode', 'year', 'series'].forEach(k => {
