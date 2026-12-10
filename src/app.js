@@ -73,10 +73,14 @@ function systemCatOf(system) {
 const SYSTEM_MODELS = {
   '康明斯 ECU': ['CM2150','CM2220','CM2250','CM2350','CM2450','CM2880','CM850','CM871'],
   '博世 ECU': ['EDC7','EDC16','EDC17','EDC17CV44','EDC17CV54','MD1'],
-  '德尔福 ECU': ['DCM3.3','DCM6.2','DCM7.1'],
-  '潍柴自主 ECU': [],
-  '玉柴自主 ECU': [],
-  '解放自主 ECU': []
+  /* 德尔福：图片里的 DCM6.24 / DCM7.24 / DCM3.7 / DCM3.2 / DCM3.1 / DCM7.1AP / MT22.1 / MT20 / DDi11两插 / 德尔福-ETC3 / ETC7C三插 / 德尔福三插头 */
+  '德尔福 ECU': ['DCM3.1','DCM3.2','DCM3.3','DCM3.7','DCM6.2','DCM6.24','DCM7.1','DCM7.1AP','DCM7.24','MT20','MT22.1','DDi11两插','德尔福-ETC3','ETC7C三插','德尔福三插头（正面）','德尔福三插头（侧面）'],
+  /* 潍柴自主：图片里的 WISE10 / WISE11 / WISE12 / WISE13 / WISE15 / WISE17 / WISE18 系列 */
+  '潍柴自主 ECU': ['WISE10A','WISE10B','WISE10D','WISE11','WISE12A','WISE12B','WISE13A','WISE13B','WISE13C','WISE13D','WISE13E','WISE13G','WISE13H','WISE13J','WISE15','WISE15C','WISE17','WISE18A'],
+  /* 玉柴自主：图片里的 YCECU100 / 亚新科GD-1-R01 / ECU4PH / TD600 / 玉柴GMS / 玉柴船机（玉柴自主_YCECU100_威特单体泵是 YCECU100 的一个版本，归在 YCECU100 下） */
+  '玉柴自主 ECU': ['YCECU100','亚新科GD-1-R01','ECU4PH','TD600','玉柴GMS','玉柴船机'],
+  /* 解放自主：图片里的 锡柴自主FEUP / 大柴自主FEUP / FA08 / FA10 / 马牌FEUP */
+  '解放自主 ECU': ['锡柴自主FEUP','大柴自主FEUP','FA08','FA10','马牌FEUP']
 };
 const ALL_SYSTEM_MODELS = Object.keys(SYSTEM_MODELS).reduce((a, b) => a.concat(SYSTEM_MODELS[b].map(m => ({ v: m, label: b + ' · ' + m }))), []);
 /* 资料类型：维修案例笔记 / 保险盒（保险丝·继电器）定义 */
@@ -1287,10 +1291,10 @@ const SYSTEM_RULES = [
 const ECU_BRANDS = [
   ['康明斯', ['康明斯', 'cummins', 'cm2150', 'cm2220', 'cm2250', 'cm2350', 'cm2450', 'cm2880', 'cm850', 'cm871', 'isg', 'isf', 'isde', 'qsb']],
   ['博世', ['博世', 'bosch', 'edc17', 'edc17cv44', 'edc17cv54', 'edc7', 'edc16', 'md1']],
-  ['德尔福', ['德尔福', 'delphi', 'dcm3.3', 'dcm6.2', 'dcm7.1']],
-  ['潍柴自主', ['潍柴', 'weichai', 'wp10', 'wp12', 'wp13', 'wd615']],
-  ['玉柴自主', ['玉柴', 'yuchai', 'yc6', 'yc4']],
-  ['解放自主', ['解放自主', '锡柴', 'ca6dl']]
+  ['德尔福', ['德尔福', 'delphi', 'dcm3.1', 'dcm3.2', 'dcm3.3', 'dcm3.7', 'dcm6.2', 'dcm6.24', 'dcm7.1', 'dcm7.1ap', 'dcm7.24', 'mt20', 'mt22.1', 'ddi11', 'etc3', 'etc7c']],
+  ['潍柴自主', ['潍柴', 'weichai', 'wp10', 'wp12', 'wp13', 'wd615', 'wise10a', 'wise10b', 'wise10d', 'wise11', 'wise12a', 'wise12b', 'wise13a', 'wise13b', 'wise13c', 'wise13d', 'wise13e', 'wise13g', 'wise13h', 'wise13j', 'wise15', 'wise15c', 'wise17', 'wise18a']],
+  ['玉柴自主', ['玉柴', 'yuchai', 'yc6', 'yc4', 'ycecu100', 'ecu4ph', 'td600', '玉柴gms', '玉柴船机', '亚新科', 'gd-1-r01']],
+  ['解放自主', ['解放自主', '锡柴', 'ca6dl', 'feup', 'fa08', 'fa10']]
 ];
 const SCR_MAP = { '康明斯': '康明斯 SCR', '玉柴自主': '玉柴 SCR', '解放自主': '解放 SCR', '博世': '博世 SCR' };
 
@@ -1347,8 +1351,13 @@ function guessSeries(base, brand) {
 /* 型号短码匹配：左边必须是词边界，右边可以是数字/点（如 ISB6.7 里的 ISB），但不能是字母——
    这样 ISB6.7 认成 ISB 而不是 B6.7，WP10H 也不会被误认成 WP10 */
 function modelMatch(base, m) {
-  const s = String(base).toLowerCase(), k = String(m).toLowerCase();
-  const re = new RegExp('(^|[^a-z0-9])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^a-z])');
+  // 文件名里「锡柴自主 FEUP」「锡柴自主FEUP」写法不一：型号每个字符之间都允许有空格/下划线/横杠，
+  // 但型号前后仍按词边界算（ISB6.7 里的 ISB 能认，B6.7 不能；CM2880 后面跟字母不算）
+  const s = String(base).toLowerCase();
+  const k = String(m).toLowerCase();
+  const sep = '[\\s_\\-—·]*';
+  const pat = [...k].map(ch => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(sep);
+  const re = new RegExp('(^|[^a-z0-9])' + pat + '(?=$|[^a-z])');
   return re.test(s);
 }
 /* 文件名里认发动机型号：先认当前品牌的机型，其次全品牌（ISB / ISF / WP12 / YC6K 这类短码按词边界匹配） */
