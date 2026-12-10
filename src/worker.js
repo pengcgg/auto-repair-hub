@@ -213,7 +213,9 @@ function makeItem(meta, { id, key, name, ct, size }) {
     id,
     title: String(meta.title || name).slice(0, 200),
     brand: String(meta.brand || ''), series: String(meta.series || ''), year: String(meta.year || ''),
-    engine: String(meta.engine || ''), system: String(meta.system || ''), after: String(meta.after || ''),
+    engine: String(meta.engine || ''), engineModel: String(meta.engineModel || '').toUpperCase().slice(0, 100),
+    systemCat: String(meta.systemCat || ''), system: String(meta.system || ''),
+    afterType: String(meta.afterType || ''), after: String(meta.after || ''),
     kind: String(meta.kind || ''), code: String(meta.code || '').toUpperCase(),
     tags: Array.isArray(meta.tags) ? meta.tags.slice(0, 12) : [],
     note: (meta.note || '').slice(0, 1000),
@@ -463,9 +465,10 @@ export default {
         const patch = {};
         // 标题：空着不改；其余分类字段：传空字符串就是清空
         if (typeof body.title === 'string' && body.title.trim()) patch.title = body.title.trim().slice(0, 200);
-        for (const k of ['brand', 'series', 'year', 'engine', 'system', 'after', 'kind']) {
+        for (const k of ['brand', 'series', 'year', 'engine', 'engineModel', 'systemCat', 'system', 'afterType', 'after', 'kind']) {
           if (body[k] !== undefined) patch[k] = String(body[k] ?? '').trim().slice(0, 100);
         }
+        if (patch.engineModel) patch.engineModel = patch.engineModel.toUpperCase();
         if (body.code !== undefined) patch.code = String(body.code ?? '').trim().toUpperCase().slice(0, 20);
         if (body.note !== undefined) patch.note = String(body.note ?? '').slice(0, 1000);
         if (Array.isArray(body.tags)) patch.tags = body.tags.map(x => String(x).trim()).filter(Boolean).slice(0, 12);

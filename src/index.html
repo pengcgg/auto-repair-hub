@@ -116,9 +116,27 @@
             <button type="button" class="pickerbtn" aria-haspopup="listbox"><span class="ph">不指定</span><i class="chev"></i></button>
           </div>
         </label>
+        <label>发动机型号
+          <div class="seriesbox">
+            <input id="fEngineModel" placeholder="如 ISF / WP12 / YC6K">
+            <button type="button" class="seriesbtn" id="engineModelBtn" title="按品牌选机型">▾</button>
+          </div>
+        </label>
+        <label>电控大类
+          <div class="picker" data-picker>
+            <input type="hidden" id="fSystemCat" value="">
+            <button type="button" class="pickerbtn" aria-haspopup="listbox"><span class="ph">不指定</span><i class="chev"></i></button>
+          </div>
+        </label>
         <label>电控系统
           <div class="picker" data-picker>
             <input type="hidden" id="fSystem" value="">
+            <button type="button" class="pickerbtn" aria-haspopup="listbox"><span class="ph">不指定</span><i class="chev"></i></button>
+          </div>
+        </label>
+        <label>后处理类型
+          <div class="picker" data-picker>
+            <input type="hidden" id="fAfterType" value="">
             <button type="button" class="pickerbtn" aria-haspopup="listbox"><span class="ph">不指定</span><i class="chev"></i></button>
           </div>
         </label>
@@ -138,7 +156,7 @@
         <label>标签<input id="fTags" placeholder="逗号分隔，如 电路图,正时,扭矩"></label>
         <label class="full">备注<textarea id="fNote" rows="2" placeholder="适用条件、备注、来源…"></textarea></label>
       </div>
-      <div class="hint">选完文件会自动从文件名识别车型 / 系统 / 故障码，识别结果可手动修改；多文件时每份各自带着识别结果上传，上面手动填的会统一覆盖。</div>
+      <div class="hint">选完文件会自动从文件名识别车型 / 发动机型号 / 系统 / 后处理类型 / 故障码，识别结果可手动修改；多文件时每份各自带着识别结果上传，上面手动填的会统一覆盖。</div>
     </div>
     <div class="modalfoot">
       <span id="upStatus" class="upstatus"></span>
