@@ -124,7 +124,7 @@ const SYSTEM_MODELS = {
 };
 const ALL_SYSTEM_MODELS = Object.keys(SYSTEM_MODELS).reduce((a, b) => a.concat(SYSTEM_MODELS[b].map(m => ({ v: m, label: b + ' · ' + m }))), []);
 /* 资料类型：维修案例笔记 / 保险盒（保险丝·继电器）定义 */
-const KINDS = ['整车原理图','驾驶室原理图','底盘原理图','发动机原理图','SCR 原理图','案例笔记','保险盒定义'];
+const KINDS = ['整车原理图','驾驶室原理图','底盘原理图','发动机原理图','SCR 原理图','案例笔记','保险盒定义','康明斯标定'];
 const CODEFAM = [
   {key:'P', label:'P 动力总成'},
   {key:'B', label:'B 车身'},
@@ -291,9 +291,13 @@ async function loadItems() {
 }
 
 /* ================= 筛选 ================= */
+/* 康明斯标定上传件不显示在首页（列表 / 搜索 / 侧栏都不出现），
+   只在「康明斯标定」查询不到时作为备用下载 */
+const isCalUpload = (i) => i && i.kind === '康明斯标定';
+
 function filtered() {
   const q = S.q.trim().toLowerCase();
-  let arr = S.items.slice();
+  let arr = S.items.slice().filter(i => !isCalUpload(i));
   if (S.nav === 'mine') arr = arr.filter(i => i.owner === CLIENT_ID);
   if (S.brand) arr = arr.filter(i => i.brand === S.brand);
   if (S.model) arr = arr.filter(i => modelOf(i.brand, i.series) === S.model);
@@ -328,6 +332,7 @@ function buildTree() {
   const smtree = {};                      // 电控系统 → { 型号: 数量 }，如 康明斯 ECU → CM2150 / CM2880
   const amtree = {};                      // 后处理供应商 → { 型号: 数量 }，如 博世 → DCU17HD01
   S.items.forEach(i => {
+    if (isCalUpload(i)) return;   // 标定上传件不进侧栏计数
     if (i.brand) counts.brand[i.brand] = (counts.brand[i.brand] || 0) + 1;
     if (i.engine) counts.engine[i.engine] = (counts.engine[i.engine] || 0) + 1;
     if (i.engineModel) counts.engineModel[i.engineModel] = (counts.engineModel[i.engineModel] || 0) + 1;
@@ -536,9 +541,10 @@ function render() {
   const _inDetail = !$('#mDetail').hidden;
   const arr = filtered();
 
-  $('#cAll').textContent = S.items.length || '';
-  $('#cRecent').textContent = Math.min(S.items.length, 12) || '';
-  $('#cMine').textContent = S.items.filter(i => i.owner === CLIENT_ID).length || '';
+  const vis = S.items.filter(i => !isCalUpload(i));
+  $('#cAll').textContent = vis.length || '';
+  $('#cRecent').textContent = Math.min(vis.length, 12) || '';
+  $('#cMine').textContent = vis.filter(i => i.owner === CLIENT_ID).length || '';
   $('#statFiles').textContent = S.items.length;
   const total = S.items.reduce((s, i) => s + (i.size || 0), 0);
   $('#statSize').textContent = fmtSize(total);
@@ -713,6 +719,7 @@ const EDIT_FIELDS = [
   { key: 'after', label: '后处理', type: 'select', list: AFTER },
   { key: 'afterModel', label: '后处理型号', type: 'text' },
   { key: 'kind', label: '资料类型', type: 'select', list: KINDS },
+  { key: 'calCode', label: '标定号', type: 'text' },
   { key: 'code', label: '故障码', type: 'text' },
   { key: 'tags', label: '标签', type: 'text', ph: '逗号分隔' },
   { key: 'note', label: '备注', type: 'textarea' }
@@ -727,7 +734,7 @@ function renderDetailMeta() {
       ['发动机品牌', it.engine], ['发动机型号', it.engineModel],
       ['电控大类', it.systemCat], ['电控系统', it.system], ['电控型号', it.systemModel],
       ['后处理', it.after], ['后处理型号', it.afterModel],
-      ['资料类型', it.kind], ['故障码', it.code],
+      ['资料类型', it.kind], ['标定号', it.calCode], ['故障码', it.code],
       ['标签', (it.tags || []).join('、')], ['文件名', it.fileName], ['大小', fmtSize(it.size)],
       ['备注', it.note], ['上传', fmtDate(it.createdAt)]
     ].filter(r => r[1]);
@@ -821,6 +828,7 @@ $('#dSave').onclick = async () => {
       engine: get('engine'), engineModel: get('engineModel').trim().toUpperCase(),
       systemCat: get('systemCat'), system: get('system'), systemModel: get('systemModel').trim(),
       after: get('after'), afterModel: get('afterModel').trim(), kind: get('kind'),
+      calCode: get('calCode').trim().toUpperCase(),
       code: get('code').trim().toUpperCase(),
       tags: get('tags').split(/[,，]/).map(s => s.trim()).filter(Boolean),
       note: get('note').trim()
@@ -1472,6 +1480,15 @@ function guessAfterModel(base, after) {
   }
   return '';
 }
+/* 标定号识别：康明斯标定号通常是 2 个字母 + 4~6 位数字（如 IU10015、BZ90024）；
+   .bil 文件名本身就是标定号时也直接认 */
+function guessCalCode(base, fileName) {
+  const up = String(base || '').toUpperCase();
+  const m = up.match(/(?:^|[^A-Z0-9])([A-Z]{2}\d{4,6})(?![0-9])/);
+  if (m) return m[1];
+  if (/\.bil$/i.test(fileName || '') && /^[A-Z0-9][A-Z0-9._-]{3,29}$/.test(up)) return up;
+  return '';
+}
 function parseName(fileName) {
   const name = String(fileName || '');
   const base = name.replace(/\.[^.]+$/, '');          // 先去扩展名，避免 .doc 被判成 DOC 催化器
@@ -1481,7 +1498,8 @@ function parseName(fileName) {
   const afterModel = guessAfterModel(base, '');
   // 后处理型号能反推出供应商（如 DCU17HD01 → 博世）
   const after = afterSupplierOfModel(afterModel);
-  const kind = matchRule(base, KIND_RULES);
+  // .bil 标定文件直接归为「康明斯标定」
+  const kind = matchRule(base, KIND_RULES) || (/\.bil$/i.test(name) ? '康明斯标定' : '');
   const cm = base.match(/(?:^|[^A-Za-z])([PBCU])[-\s]?(\d{4})(?![0-9])/i);
   const code = cm ? (cm[1] + cm[2]).toUpperCase() : '';
   const ym = base.match(/(20\d{2})\s*(?:款|年)/) || base.match(/[（(【[]\s*(20\d{2})\s*[)）】\]]/);
@@ -1490,7 +1508,7 @@ function parseName(fileName) {
   const em = base.match(/国[三四五六]|欧[四五]|[Ee]uro\s*[IVX]+/);
   if (em) tags.push(em[0].toUpperCase());
   TYPE_TAGS.forEach(t => { if (base.includes(t)) tags.push(t); });
-  return { brand, engine, engineModel: guessEngineModel(base, engine), system, systemCat: systemCatOf(system), systemModel: guessSystemModel(base, system), after, afterModel, kind, code, year, series: guessModel(base, brand) || guessSeries(base, brand), tags: [...new Set(tags)].slice(0, 6), title: base };
+  return { brand, engine, engineModel: guessEngineModel(base, engine), system, systemCat: systemCatOf(system), systemModel: guessSystemModel(base, system), after, afterModel, kind, code, calCode: guessCalCode(base, name), year, series: guessModel(base, brand) || guessSeries(base, brand), tags: [...new Set(tags)].slice(0, 6), title: base };
 }
 function summarize(p) {
   return [p.brand, p.engine || p.system, p.systemModel || p.after || p.afterModel, p.code || p.series, p.kind].filter(Boolean).slice(0, 3).join(' · ');
@@ -1513,7 +1531,7 @@ function autoFill() {
   if (!S.files.length) {
     hint.hidden = true;
     // 文件都删光了：把「自动填的」清掉，用户自己手填的留着
-    ['fTitle', 'fBrand', 'fSeries', 'fYear', 'fEngine', 'fEngineModel', 'fSystemCat', 'fSystem', 'fSystemModel', 'fAfter', 'fKind', 'fCode', 'fTags'].forEach(id => {
+    ['fTitle', 'fBrand', 'fSeries', 'fYear', 'fEngine', 'fEngineModel', 'fSystemCat', 'fSystem', 'fSystemModel', 'fAfter', 'fKind', 'fCode', 'fCalCode', 'fTags'].forEach(id => {
       const el = $('#' + id);
       if (el && el.dataset.auto === '1') {
         el.value = ''; delete el.dataset.auto;
@@ -1541,6 +1559,7 @@ function autoFill() {
   setAuto('fAfterModel', pick('afterModel'));
   setAuto('fKind', pick('kind'));
   setAuto('fCode', pick('code'));
+  setAuto('fCalCode', pick('calCode'));
   setAuto('fYear', pick('year'));
   setAuto('fSeries', pick('series'));
   seriesPlaceholder();
@@ -1550,7 +1569,7 @@ function autoFill() {
   setAuto('fTitle', S.files.length === 1 ? parsed[0].title : '');
   if (S.files.length === 1 && tags.length) setAuto('fTags', tags.join(','));   // 多文件时标签各随各的，不合并
 
-  const bits = [pick('brand'), pick('engine') || pick('system'), pick('after'), pick('kind'), pick('code') || pick('series')].filter(Boolean);
+  const bits = [pick('brand'), pick('engine') || pick('system'), pick('after'), pick('kind'), pick('calCode'), pick('code') || pick('series')].filter(Boolean);
   const multi = S.files.length > 1;
   const anyParsed = parsed.some(p => summarize(p));
   hint.hidden = false;
@@ -1593,7 +1612,7 @@ $('#ahReset').onclick = (e) => {
   autoFill();
   toast('已按文件名重新识别');
 };
-['fTitle', 'fSeries', 'fYear', 'fEngineModel', 'fSystemModel', 'fAfterModel', 'fCode', 'fTags'].forEach(id => {
+['fTitle', 'fSeries', 'fYear', 'fEngineModel', 'fSystemModel', 'fAfterModel', 'fCode', 'fCalCode', 'fTags'].forEach(id => {
   const el = $('#' + id);
   if (el) el.addEventListener('input', () => { el.dataset.manual = '1'; delete el.dataset.auto; });
 });
@@ -1845,11 +1864,12 @@ $('#btnDoUpload').onclick = async () => {
     engine: $('#fEngine').value, engineModel: $('#fEngineModel').value.trim().toUpperCase(),
     systemCat: $('#fSystemCat').value, system: $('#fSystem').value, systemModel: $('#fSystemModel').value.trim(),
     after: $('#fAfter').value, afterModel: $('#fAfterModel').value.trim(), kind: $('#fKind').value, code: $('#fCode').value.trim().toUpperCase(),
+    calCode: $('#fCalCode').value.trim().toUpperCase(),
     tags: $('#fTags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
     note: $('#fNote').value.trim(), owner: CLIENT_ID
   };
   // 表单里空着、用户也没手动清过的字段 → 用每个文件自己识别出的值
-  const FID = { brand: 'fBrand', series: 'fSeries', year: 'fYear', engine: 'fEngine', engineModel: 'fEngineModel', systemCat: 'fSystemCat', system: 'fSystem', systemModel: 'fSystemModel', after: 'fAfter', afterModel: 'fAfterModel', kind: 'fKind', code: 'fCode', tags: 'fTags' };
+  const FID = { brand: 'fBrand', series: 'fSeries', year: 'fYear', engine: 'fEngine', engineModel: 'fEngineModel', systemCat: 'fSystemCat', system: 'fSystem', systemModel: 'fSystemModel', after: 'fAfter', afterModel: 'fAfterModel', kind: 'fKind', code: 'fCode', calCode: 'fCalCode', tags: 'fTags' };
   const manual = {};
   Object.keys(FID).forEach(k => { const el = $('#' + FID[k]); manual[k] = !!(el && el.dataset.manual === '1'); });
 
@@ -1860,7 +1880,7 @@ $('#btnDoUpload').onclick = async () => {
     const per = parseName(f.name);
     const title = baseTitle ? (S.files.length > 1 ? `${baseTitle} (${i + 1})` : baseTitle) : per.title;
     const m = { ...meta, title, fileName: f.name, fileType: f.type || '', size: f.size };
-    ['brand', 'engine', 'engineModel', 'systemCat', 'system', 'systemModel', 'after', 'kind', 'code', 'year', 'series'].forEach(k => {
+    ['brand', 'engine', 'engineModel', 'systemCat', 'system', 'systemModel', 'after', 'kind', 'code', 'calCode', 'year', 'series'].forEach(k => {
       if (!m[k] && !manual[k]) m[k] = per[k] || '';
     });
     if (!manual.tags) m.tags = per.tags.slice(0, 6);
@@ -1878,8 +1898,8 @@ $('#btnDoUpload').onclick = async () => {
     // 最多旧 60 秒，立刻重拉可能撞上还没刷新的缓存、把刚传的条目闪掉；60 秒轮询会再对账
     if (added.length) { S.items = [...added.map(normalizeItem), ...S.items]; render(); }
     S.files = []; renderFiles();
-    $('#fTitle').value = ''; $('#fCode').value = ''; $('#fTags').value = '';
-    ['fTitle', 'fCode', 'fTags'].forEach(id => { const el = $('#' + id); if (el) { delete el.dataset.manual; delete el.dataset.auto; } });
+    $('#fTitle').value = ''; $('#fCode').value = ''; $('#fCalCode').value = ''; $('#fTags').value = '';
+    ['fTitle', 'fCode', 'fCalCode', 'fTags'].forEach(id => { const el = $('#' + id); if (el) { delete el.dataset.manual; delete el.dataset.auto; } });
     $('#autoHint').hidden = true; $('#fNote').value = '';
     setTimeout(() => { $('#mUpload').hidden = true; $('#upStatus').textContent = ''; }, 900);
   }
@@ -2301,11 +2321,43 @@ async function doCalSearch() {
       catch { toast('复制失败，长按链接手动复制', true); }
     };
   } catch (e) {
-    $('#calResult').innerHTML = `<div class="hint" style="padding:12px 0;color:#ff8ea0">${esc(e.message || '查询失败')}</div>`;
+    // 康明斯那边查不到（或连不上）→ 回退到本站之前上传的同标定文件
+    const locals = findLocalCal(code);
+    let html = `<div class="hint" style="padding:12px 0;color:#ff8ea0">${esc(e.message || '查询失败')}</div>`;
+    if (locals.length) html += renderLocalCal(locals);
+    else html += '<div class="hint" style="padding:4px 0">站里也没有这个标定号的上传文件。</div>';
+    $('#calResult').innerHTML = html;
   } finally { btn.disabled = false; }
 }
 $('#btnCalSearch').onclick = doCalSearch;
 $('#calCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doCalSearch(); } });
+
+/* 本站上传的标定文件：按标定号找（calCode 优先，文件名 / 标题也认） */
+function findLocalCal(code) {
+  const c = String(code || '').trim().toUpperCase();
+  if (!c) return [];
+  return S.items.filter(i => {
+    if ((i.calCode || '').toUpperCase() === c) return true;
+    if (i.kind !== '康明斯标定') return false;
+    return (i.fileName || '').replace(/\.[^.]+$/, '').toUpperCase() === c ||
+      (i.title || '').toUpperCase() === c;
+  });
+}
+function renderLocalCal(list) {
+  return `<div style="margin-top:6px">
+    <div class="hint" style="color:var(--warn);margin-bottom:8px">康明斯那边没查到，站里有之前上传的同标定文件：</div>` +
+    list.map(it => `
+      <div class="mrow"><b>${esc(it.calCode || '标定文件')}</b><span>${esc(it.fileName)} · ${esc(fmtSize(it.size))} · ${esc(fmtDate(it.createdAt))}</span></div>
+      <div style="margin:8px 0 12px;display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn primary" href="/api/file/${esc(it.id)}?dl=1">⬇ 下载这个文件</a>
+        <button class="btn" type="button" data-local-detail="${esc(it.id)}">查看详情</button>
+      </div>`).join('') + `</div>`;
+}
+$('#calResult').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-local-detail]');
+  if (!b) return;
+  openDetail(b.dataset.localDetail);
+});
 
 
 /* ================= 事件绑定 ================= */

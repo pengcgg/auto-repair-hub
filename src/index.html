@@ -160,11 +160,12 @@
             <button type="button" class="pickerbtn" aria-haspopup="listbox"><span class="ph">不指定</span><i class="chev"></i></button>
           </div>
         </label>
+        <label>标定号<input id="fCalCode" placeholder="如 IU10015，.bil 文件名自动识别"></label>
         <label>故障码<input id="fCode" placeholder="如 P2002 / U0100"></label>
         <label>标签<input id="fTags" placeholder="逗号分隔，如 电路图,正时,扭矩"></label>
         <label class="full">备注<textarea id="fNote" rows="2" placeholder="适用条件、备注、来源…"></textarea></label>
       </div>
-      <div class="hint">选完文件会自动从文件名识别车型 / 发动机型号 / 系统 / 电控型号 / 后处理 / 故障码，识别结果可手动修改；多文件时每份各自带着识别结果上传，上面手动填的会统一覆盖。</div>
+      <div class="hint">选完文件会自动从文件名识别车型 / 发动机型号 / 系统 / 电控型号 / 后处理 / 故障码，识别结果可手动修改；多文件时每份各自带着识别结果上传，上面手动填的会统一覆盖。标定文件（.bil）会自动识别标定号、归为「康明斯标定」，不显示在首页，只在标定查询不到时作为备用下载。</div>
     </div>
     <div class="modalfoot">
       <span id="upStatus" class="upstatus"></span>
