@@ -1331,9 +1331,38 @@ $('#dDelete').onclick = async () => {
 const drop = $('#drop'), fileInput = $('#fileInput');
 drop.onclick = () => fileInput.click();
 fileInput.onchange = () => { addFiles([...fileInput.files]); fileInput.value = ''; };
+/* 文件夹上传：webkitdirectory 让浏览器把文件夹里的文件（含子文件夹）一次性交出来，
+ * 每个文件带 webkitRelativePath（文件夹/子文件夹/文件名），显示时用它，识别和上传仍用文件名 */
+const dirInput = $('#dirInput');
+$('#btnPickDir').onclick = (e) => { e.stopPropagation(); dirInput.click(); };
+dirInput.onchange = () => { addFiles([...dirInput.files]); dirInput.value = ''; };
 ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
-drop.addEventListener('drop', e => addFiles([...e.dataTransfer.files]));
+drop.addEventListener('drop', async e => addFiles(await collectDropFiles(e.dataTransfer)));
+
+/* 拖进来的是文件夹时，dataTransfer.files 是空的，得从 items 的 entry 树里把文件抠出来
+ *（文件夹嵌套用 readEntries 分批读，读到空批次才算读完） */
+async function collectDropFiles(dt) {
+  const items = dt && dt.items ? [...dt.items] : [];
+  const entries = items.map(it => (it.webkitGetAsEntry ? it.webkitGetAsEntry() : null)).filter(Boolean);
+  if (!entries.length) return dt ? [...dt.files] : [];
+  const out = [];
+  const walk = (entry) => new Promise((resolve) => {
+    if (entry.isFile) {
+      entry.file(f => { out.push(f); resolve(); }, () => resolve());
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const readAll = () => reader.readEntries(async (batch) => {
+        if (!batch.length) { resolve(); return; }
+        for (const b of batch) await walk(b);
+        readAll();
+      }, () => resolve());
+      readAll();
+    } else resolve();
+  });
+  for (const e of entries) await walk(e);
+  return out;
+}
 
 /* ===== 文件名自动识别（选完文件就把分类填进表单，可手改） ===== */
 /* 关键词从具体到宽泛，先命中先用；英文/数字短码按词边界匹配，防止 est、doc 之类误伤 */
@@ -1619,19 +1648,29 @@ function autoFill() {
 }
 
 const MAX_UPLOAD = 2 * 1024 * 1024 * 1024; // 分片上传后不再受单次请求体限制，2GB 以内都能传
+/* 文件夹里常带的系统/隐藏文件（.DS_Store、Thumbs.db 之类），选进来也没用，直接跳过 */
+const JUNK_NAMES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini', 'ehthumbs.db']);
+function isJunkFile(f) {
+  const n = String(f.name || '').toLowerCase();
+  return n.startsWith('.') || JUNK_NAMES.has(n);
+}
 function addFiles(fs) {
+  let skipped = 0;
   fs.forEach(f => {
     if (f.size > MAX_UPLOAD) { toast(`《${f.name}》${fmtSize(f.size)}，超过 2GB 传不上去`, true); return; }
+    if (isJunkFile(f)) { skipped++; return; }
     S.files.push(f);
   });
+  if (skipped) toast(`已跳过 ${skipped} 个系统/隐藏文件`);
   renderFiles();
 }
 function renderFiles() {
   $('#filelist').innerHTML = S.files.map((f, i) => {
     const sum = summarize(parseName(f.name));
+    const shown = f.webkitRelativePath || f.name;   // 文件夹里选的显示相对路径，方便分清同名文件
     return `<div class="fitem">
       <div class="fmain">
-        <div class="fname">${esc(f.name)}</div>
+        <div class="fname">${esc(shown)}</div>
         ${sum ? `<div class="fauto">${esc(sum)}</div>` : ''}
       </div>
       <em>${fmtSize(f.size)}</em><i class="rm" data-i="${i}">✕</i>

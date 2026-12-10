@@ -102,10 +102,12 @@
     <div class="modalbody">
       <div class="drop" id="drop">
         <input type="file" id="fileInput" multiple hidden>
+        <input type="file" id="dirInput" webkitdirectory hidden>
         <div class="dropin">
           <div class="dropicon">⬆</div>
           <b>拖文件到这里，或点击选择</b>
           <p>PDF / DWG 图纸 / Word / Excel / PPT / 图片 / 视频 / 压缩包都行，10MB 以上自动分片，单文件 ≤ 2GB</p>
+          <button type="button" class="btn ghost" id="btnPickDir">📁 选择文件夹</button>
         </div>
         <div id="filelist" class="filelist"></div>
       </div>
