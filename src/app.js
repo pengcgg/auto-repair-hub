@@ -328,6 +328,10 @@ function buildTree() {
 
 /* ================= 渲染 ================= */
 function render() {
+  // 重建列表会把页面滚动位置丢到顶部（尤其被删/被改的卡片带着焦点一起消失时）：
+  // 详情开着、或刚关掉详情要回原位时，把滚动位置保住；换筛选/换导航时不保，照旧从头看
+  const _sy = window.scrollY;
+  const _inDetail = !$('#mDetail').hidden;
   const arr = filtered();
 
   $('#cAll').textContent = S.items.length || '';
@@ -399,12 +403,36 @@ function render() {
   grid.querySelectorAll('.card').forEach(c => c.onclick = () => openDetail(c.dataset.id));
   $('#empty').hidden = arr.length > 0;
   buildTree();
+  if (_inDetail) { if (window.scrollY !== _sy) window.scrollTo(0, _sy); }
+  else if (_restoreScroll) { _restoreScroll = false; window.scrollTo(0, _detailScrollY); }
 }
 
 /* ================= 详情 ================= */
+/* 主页面滚动位置：打开详情前记下来，关掉详情、删完、改完都回这个位置，不回顶部。
+   vlock 是 html 上的滚动锁，全屏查阅也在用，计数着用，详情和全屏叠着开也不会互相解错锁。 */
+let _detailScrollY = 0;
+let _restoreScroll = false;
+let _vlockCount = 0;
+function addVlock() { _vlockCount++; document.documentElement.classList.add('vlock'); }
+function removeVlock() { _vlockCount = Math.max(0, _vlockCount - 1); if (!_vlockCount) document.documentElement.classList.remove('vlock'); }
+
+function closeDetail() {
+  const m = $('#mDetail');
+  if (m.hidden) return;
+  // 先把焦点从弹窗里的按钮上移开：焦点元素被 display:none 藏掉，手机浏览器会把页面滚回顶部
+  if (document.activeElement && m.contains(document.activeElement)) document.activeElement.blur();
+  m.hidden = true;
+  S.editing = false;
+  setDetailEditUI(false);
+  removeVlock();
+  _restoreScroll = true;
+  requestAnimationFrame(() => { window.scrollTo(0, _detailScrollY); });
+}
+
 function openDetail(id) {
   const it = S.items.find(x => x.id === id);
   if (!it) return;
+  if ($('#mDetail').hidden) { _detailScrollY = window.scrollY; addVlock(); }
   S.cur = it;
   $('#dTitle').textContent = it.title;
   const k = fileKind(it.fileName || '', it.fileType || '');
@@ -851,7 +879,7 @@ function openViewer(it) {
   if (idx < 0) { list.unshift(it); idx = 0; }
   VW.list = list; VW.idx = idx;
   $('#viewer').hidden = false;
-  document.documentElement.classList.add('vlock');
+  addVlock();
   paintViewer();
 }
 
@@ -925,7 +953,7 @@ function closeViewer() {
   $('#viewer').hidden = true;
   $('#vBody').innerHTML = '';
   $('#vBody').className = 'vbody';
-  document.documentElement.classList.remove('vlock');
+  removeVlock();
 }
 
 /* ---------- 全屏：CAD 图纸 ---------- */
@@ -1003,13 +1031,13 @@ $('#vFont').onclick = () => {
 
 $('#dDelete').onclick = async () => {
   if (!S.cur) return;
-  if (!S.key) { $('#mDetail').hidden = true; openAuth(); return; }
+  if (!S.key) { closeDetail(); openAuth(); return; }
   if (!confirm(`确定删除《${S.cur.title}》？文件也会一起删掉，找不回。`)) return;
   try {
     const r = await fetch('/api/items/' + S.cur.id, { method: 'DELETE', headers: { 'x-admin-key': S.key } });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || '删除失败');
-    $('#mDetail').hidden = true;
+    closeDetail();   // 先关弹窗回原位，再刷新列表；列表刷新完 render() 也会再回一次原位
     toast('已删除');
     loadItems();
   } catch (e) { toast(e.message, true); }
@@ -1794,6 +1822,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') { e.preventDefault(); $('#q').focus(); }
   if (e.key === 'Escape') {
     if (!$('#pk').hidden) { closePicker(); return; }
+    if (!$('#mDetail').hidden) { closeDetail(); return; }
     $$('.modal').forEach(m => m.hidden = true);
   }
 });
@@ -1805,8 +1834,15 @@ $$('[data-view]').forEach(b => b.onclick = () => {
   $$('[data-view]').forEach(x => x.classList.remove('on'));
   b.classList.add('on'); S.view = b.dataset.view; localStorage.setItem('rh_view', S.view); render();
 });
-$$('[data-close]').forEach(b => b.onclick = () => { $('#' + b.dataset.close).hidden = true; });
-$$('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.hidden = true; }));
+$$('[data-close]').forEach(b => b.onclick = () => {
+  if (b.dataset.close === 'mDetail') closeDetail();
+  else $('#' + b.dataset.close).hidden = true;
+});
+$$('.modal').forEach(m => m.addEventListener('click', e => {
+  if (e.target !== m) return;
+  if (m.id === 'mDetail') closeDetail();
+  else m.hidden = true;
+}));
 
 /* ================= 启动 ================= */
 initPickers();
