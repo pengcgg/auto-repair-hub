@@ -69,6 +69,16 @@ function systemCatOf(system) {
   for (const c of SYSTEM_CATS) if (SYSTEM_GROUPS[c].includes(system)) return c;
   return '';
 }
+/* 电控型号（二级之下的型号：系统 → 型号，康明斯 CM2150 / CM2880 起头；清单外的型号可自由输入，侧栏会自动补上） */
+const SYSTEM_MODELS = {
+  '康明斯 ECU': ['CM2150','CM2220','CM2250','CM2350','CM2450','CM2880','CM850','CM871'],
+  '博世 ECU': ['EDC7','EDC16','EDC17','EDC17CV44','EDC17CV54','MD1'],
+  '德尔福 ECU': ['DCM3.3','DCM6.2','DCM7.1'],
+  '潍柴自主 ECU': [],
+  '玉柴自主 ECU': [],
+  '解放自主 ECU': []
+};
+const ALL_SYSTEM_MODELS = Object.keys(SYSTEM_MODELS).reduce((a, b) => a.concat(SYSTEM_MODELS[b].map(m => ({ v: m, label: b + ' · ' + m }))), []);
 /* 资料类型：维修案例笔记 / 保险盒（保险丝·继电器）定义 */
 const KINDS = ['整车原理图','驾驶室原理图','底盘原理图','发动机原理图','SCR 原理图','案例笔记','保险盒定义'];
 const CODEFAM = [
@@ -90,8 +100,8 @@ const CLIENT_ID = (() => {
 const S = {
   items: [],
   nav: 'all',
-  brand: null, model: null, engine: null, engineModel: null, systemCat: null, system: null, afterType: null, after: null, kind: null, codefam: null,
-  openBrand: null, openEngine: null, openSystem: null, openAfter: null,
+  brand: null, model: null, engine: null, engineModel: null, systemCat: null, system: null, systemModel: null, afterType: null, after: null, kind: null, codefam: null,
+  openBrand: null, openEngine: null, openSystem: null, openSysModel: null, openAfter: null,
   q: '',
   view: localStorage.getItem('rh_view') || 'grid',
   key: localStorage.getItem('rh_key') || '',
@@ -241,13 +251,14 @@ function filtered() {
   if (S.engineModel) arr = arr.filter(i => i.engineModel === S.engineModel);
   if (S.systemCat) arr = arr.filter(i => (i.systemCat || systemCatOf(i.system)) === S.systemCat);
   if (S.system) arr = arr.filter(i => i.system === S.system);
+  if (S.systemModel) arr = arr.filter(i => i.systemModel === S.systemModel);
   if (S.afterType) arr = arr.filter(i => S.afterType === '未分类型' ? (i.after && !i.afterType) : i.afterType === S.afterType);
   if (S.after) arr = arr.filter(i => i.after === S.after);
   if (S.kind) arr = arr.filter(i => i.kind === S.kind);
   if (S.codefam) arr = arr.filter(i => (i.code || '').toUpperCase().startsWith(S.codefam));
   if (q) {
     arr = arr.filter(i => {
-      const hay = [i.title, i.brand, i.series, i.year, i.engine, i.engineModel, i.systemCat, i.system, i.afterType, i.after, i.kind, i.code, (i.tags || []).join(' '), i.note, i.fileName]
+      const hay = [i.title, i.brand, i.series, i.year, i.engine, i.engineModel, i.systemCat, i.system, i.systemModel, i.afterType, i.after, i.kind, i.code, (i.tags || []).join(' '), i.note, i.fileName]
         .join(' ').toLowerCase();
       return q.split(/\s+/).every(w => hay.includes(w));
     });
@@ -260,10 +271,11 @@ function filtered() {
 
 /* ================= 侧栏 ================= */
 function buildTree() {
-  const counts = { brand: {}, engine: {}, engineModel: {}, systemCat: {}, system: {}, afterType: {}, after: {}, kind: {}, code: {} };
+  const counts = { brand: {}, engine: {}, engineModel: {}, systemCat: {}, system: {}, systemModel: {}, afterType: {}, after: {}, kind: {}, code: {} };
   const mtree = {};                       // 品牌 → { 车型: 数量 }
   const etree = {};                       // 发动机品牌 → { 机型: 数量 }
   const stree = {};                       // 电控大类 → { 具体系统: 数量 }
+  const smtree = {};                      // 电控系统 → { 型号: 数量 }，如 康明斯 ECU → CM2150 / CM2880
   const atree = {};                       // 后处理类型 → { 供应商: 数量 }，没分类型的供应商进「未分类型」
   S.items.forEach(i => {
     if (i.brand) counts.brand[i.brand] = (counts.brand[i.brand] || 0) + 1;
@@ -272,6 +284,7 @@ function buildTree() {
     const sc = i.systemCat || systemCatOf(i.system);
     if (sc) counts.systemCat[sc] = (counts.systemCat[sc] || 0) + 1;
     if (i.system) counts.system[i.system] = (counts.system[i.system] || 0) + 1;
+    if (i.systemModel) counts.systemModel[i.systemModel] = (counts.systemModel[i.systemModel] || 0) + 1;
     if (i.afterType) counts.afterType[i.afterType] = (counts.afterType[i.afterType] || 0) + 1;
     if (i.after) counts.after[i.after] = (counts.after[i.after] || 0) + 1;
     if (i.kind) counts.kind[i.kind] = (counts.kind[i.kind] || 0) + 1;
@@ -291,6 +304,10 @@ function buildTree() {
     if (sc && i.system) {
       const box = (stree[sc] = stree[sc] || {});
       box[i.system] = (box[i.system] || 0) + 1;
+    }
+    if (i.system && i.systemModel) {
+      const box = (smtree[i.system] = smtree[i.system] || {});
+      box[i.systemModel] = (box[i.systemModel] || 0) + 1;
     }
     if (i.after) {
       const t = i.afterType || '未分类型';
@@ -339,16 +356,17 @@ function buildTree() {
       </div>
     </div>`;
 
-  // 二级分组通用：顶层节点可展开看第二级，点顶层看整组，点第二级只看那一项
-  const twoLevel = (title, tops, subsOf, countsTop, tree, openKey, curTop, curSub, fTop, fSub) => `
-    <div class="grp ${curTop || curSub ? 'open' : ''}">
+  // 二级分组通用：顶层节点可展开看第二级，点顶层看整组，点第二级只看那一项；
+  // 电控系统多一级型号（thirdOf 给出第二级下的第三级，如 康明斯 ECU → CM2150 / CM2880）
+  const twoLevel = (title, tops, subsOf, countsTop, tree, openKey, curTop, curSub, fTop, fSub, thirdOf, thirdTree, curThird, fThird, openThirdKey) => `
+    <div class="grp ${curTop || curSub || curThird ? 'open' : ''}">
       <div class="grphead"><span class="car">▶</span><b>${title}</b><em>${Object.values(countsTop).reduce((a, b) => a + b, 0) || ''}</em></div>
       <div class="grpbody">
         ${tops.map(t => {
           const subs = subsOf(t);
           const open = S[openKey] === t;
           const n = countsTop[t] || 0;
-          const onTop = curTop === t && !curSub;
+          const onTop = curTop === t && !curSub && !curThird;
           return `<div class="bnode${open ? ' open' : ''}">
             <a class="node sub${onTop ? ' on' : ''}" data-f="${fTop}" data-v="${esc(t)}">
               <span class="dot"></span><i class="nm">${esc(t)}</i><em>${n || ''}</em>
@@ -356,7 +374,16 @@ function buildTree() {
             </a>
             ${subs.length ? `<div class="mbody">${subs.map(s => {
               const sn = (tree[t] || {})[s] || 0;
-              return `<a class="node mdl${curSub === s && curTop === t ? ' on' : ''}" data-f="${fSub}" data-v="${esc(s)}" data-b="${esc(t)}"><span class="dot"></span><i class="nm">${esc(s)}</i><em>${sn || ''}</em></a>`;
+              const thirds = thirdOf ? thirdOf(t, s) : [];
+              const tOpen = openThirdKey && S[openThirdKey] === s;
+              return `<div class="bnode${tOpen ? ' open' : ''}">
+                <a class="node mdl${curSub === s && curTop === t && !curThird ? ' on' : ''}" data-f="${fSub}" data-v="${esc(s)}" data-b="${esc(t)}"><span class="dot"></span><i class="nm">${esc(s)}</i><em>${sn || ''}</em>
+                ${thirds.length ? '<span class="car" data-exp="' + fThird + ':' + esc(s) + '" title="展开型号">▸</span>' : ''}</a>
+                ${thirds.length ? `<div class="mbody">${thirds.map(m => {
+                  const mn = (thirdTree[s] || {})[m] || 0;
+                  return `<a class="node mdl${curThird === m && curSub === s ? ' on' : ''}" data-f="${fThird}" data-v="${esc(m)}" data-b="${esc(s)}"><span class="dot"></span><i class="nm">${esc(m)}</i><em>${mn || ''}</em></a>`;
+                }).join('')}</div>` : ''}
+              </div>`;
             }).join('')}</div>` : ''}
           </div>`;
         }).join('')}
@@ -370,7 +397,8 @@ function buildTree() {
     return out;
   };
   const engineGroup = twoLevel('🔧 发动机品牌', ENGINES, b => subsWithExtra(ENGINE_MODELS[b], etree, b), counts.engine, etree, 'openEngine', S.engine, S.engineModel, 'engine', 'engineModel');
-  const systemGroup = twoLevel('⚡ 电控系统', SYSTEM_CATS, c => subsWithExtra(SYSTEM_GROUPS[c], stree, c), counts.systemCat, stree, 'openSystem', S.systemCat, S.system, 'systemCat', 'system');
+  const systemGroup = twoLevel('⚡ 电控系统', SYSTEM_CATS, c => subsWithExtra(SYSTEM_GROUPS[c], stree, c), counts.systemCat, stree, 'openSystem', S.systemCat, S.system, 'systemCat', 'system',
+    (c, s) => subsWithExtra(SYSTEM_MODELS[s], smtree, s), smtree, S.systemModel, 'systemModel', 'openSysModel');
   const afterTops = AFTER_TYPES.concat(Object.keys(atree).includes('未分类型') ? ['未分类型'] : []);
   counts.afterType['未分类型'] = S.items.filter(i => i.after && !i.afterType).length;
   const afterGroup = twoLevel('💨 后处理系统', afterTops, t => subsWithExtra(AFTER, atree, t), counts.afterType, atree, 'openAfter', S.afterType || (S.after ? '未分类型' : null), S.after, 'afterType', 'after');
@@ -402,7 +430,7 @@ function buildTree() {
     if (i < 0) { S.openBrand = S.openBrand === raw ? null : raw; }
     else {
       const layer = raw.slice(0, i), v = raw.slice(i + 1);
-      const key = layer === 'engine' ? 'openEngine' : layer === 'systemCat' ? 'openSystem' : 'openAfter';
+      const key = layer === 'engine' ? 'openEngine' : layer === 'systemCat' ? 'openSystem' : layer === 'systemModel' ? 'openSysModel' : 'openAfter';
       S[key] = S[key] === v ? null : v;
     }
     buildTree();
@@ -423,11 +451,14 @@ function buildTree() {
       if (S.engineModel === v && S.engine === b) { S.engineModel = null; }
       else { S.engine = b; S.engineModel = v; S.openEngine = b; }
     } else if (f === 'systemCat') {
-      if (S.systemCat === v && !S.system) { S.systemCat = null; S.system = null; S.openSystem = null; }
-      else { S.systemCat = v; S.system = null; S.openSystem = v; }
+      if (S.systemCat === v && !S.system) { S.systemCat = null; S.system = null; S.systemModel = null; S.openSystem = null; }
+      else { S.systemCat = v; S.system = null; S.systemModel = null; S.openSystem = v; }
     } else if (f === 'system') {
-      if (S.system === v && S.systemCat === b) { S.system = null; }
-      else { S.systemCat = b; S.system = v; S.openSystem = b; }
+      if (S.system === v && S.systemCat === b && !S.systemModel) { S.system = null; S.systemModel = null; }
+      else { S.systemCat = b; S.system = v; S.systemModel = null; S.openSystem = b; }
+    } else if (f === 'systemModel') {
+      if (S.systemModel === v && S.system === b) { S.systemModel = null; }
+      else { S.systemCat = systemCatOf(b); S.system = b; S.systemModel = v; S.openSystem = systemCatOf(b); S.openSysModel = b; }
     } else if (f === 'afterType') {
       if (S.afterType === v && !S.after) { S.afterType = null; S.after = null; S.openAfter = null; }
       else { S.afterType = v; S.after = null; S.openAfter = v; }
@@ -464,6 +495,7 @@ function render() {
   else if (S.kind) t = S.kind;
   else if (S.after) t = [S.afterType, S.after].filter(Boolean).join(' · ');
   else if (S.afterType) t = S.afterType;
+  else if (S.systemModel) t = [S.systemCat, S.system, S.systemModel].filter(Boolean).join(' · ');
   else if (S.system) t = [S.systemCat, S.system].filter(Boolean).join(' · ');
   else if (S.systemCat) t = S.systemCat;
   else if (S.engineModel) t = [S.engine, S.engineModel].filter(Boolean).join(' · ');
@@ -476,7 +508,7 @@ function render() {
 
   // 筛选 chips
   const chips = [];
-  [['brand', '品牌'], ['model', '车型'], ['engine', '发动机'], ['engineModel', '发动机型号'], ['systemCat', '电控大类'], ['system', '系统'], ['afterType', '后处理类型'], ['after', '后处理'], ['kind', '类型'], ['codefam', '故障码']].forEach(([k, label]) => {
+  [['brand', '品牌'], ['model', '车型'], ['engine', '发动机'], ['engineModel', '发动机型号'], ['systemCat', '电控大类'], ['system', '系统'], ['systemModel', '电控型号'], ['afterType', '后处理类型'], ['after', '后处理'], ['kind', '类型'], ['codefam', '故障码']].forEach(([k, label]) => {
     if (S[k]) {
       let v = S[k];
       if (k === 'codefam') v = CODEFAM.find(c => c.key === S[k])?.label || S[k];
@@ -491,7 +523,8 @@ function render() {
     if (k === 'q') { S.q = ''; $('#q').value = ''; }
     else if (k === 'brand') { S.brand = null; S.model = null; S.openBrand = null; }
     else if (k === 'engine') { S.engine = null; S.engineModel = null; S.openEngine = null; }
-    else if (k === 'systemCat') { S.systemCat = null; S.system = null; S.openSystem = null; }
+    else if (k === 'systemCat') { S.systemCat = null; S.system = null; S.systemModel = null; S.openSystem = null; }
+    else if (k === 'system') { S.system = null; S.systemModel = null; }
     else if (k === 'afterType') { S.afterType = null; S.after = null; S.openAfter = null; }
     else S[k] = null;
     render();
@@ -507,7 +540,7 @@ function render() {
     if (i.kind) tags.push(`<span class="tag kind">${esc(i.kind)}</span>`);
     if (i.code) tags.push(`<span class="tag code">${esc(i.code)}</span>`);
     if (i.engine) tags.push(`<span class="tag">${esc([i.engine, i.engineModel].filter(Boolean).join(' '))}</span>`);
-    if (i.system) tags.push(`<span class="tag">${esc(i.system)}</span>`);
+    if (i.system) tags.push(`<span class="tag">${esc([i.system, i.systemModel].filter(Boolean).join(' '))}</span>`);
     if (i.after) tags.push(`<span class="tag">${esc([i.afterType, i.after].filter(Boolean).join(' '))}</span>`);
     (i.tags || []).slice(0, 3).forEach(t => tags.push(`<span class="tag">#${esc(t)}</span>`));
     return `<div class="card" data-id="${i.id}">
@@ -622,6 +655,7 @@ const EDIT_FIELDS = [
   { key: 'engineModel', label: '发动机型号', type: 'text' },
   { key: 'systemCat', label: '电控大类', type: 'select', list: SYSTEM_CATS },
   { key: 'system', label: '电控系统', type: 'select', list: SYSTEMS },
+  { key: 'systemModel', label: '电控型号', type: 'text' },
   { key: 'afterType', label: '后处理类型', type: 'select', list: AFTER_TYPES },
   { key: 'after', label: '后处理', type: 'select', list: AFTER },
   { key: 'kind', label: '资料类型', type: 'select', list: KINDS },
@@ -637,7 +671,7 @@ function renderDetailMeta() {
     const rows = [
       ['柴油车型', it.brand], ['车型', it.series], ['年款', it.year],
       ['发动机品牌', it.engine], ['发动机型号', it.engineModel],
-      ['电控大类', it.systemCat], ['电控系统', it.system],
+      ['电控大类', it.systemCat], ['电控系统', it.system], ['电控型号', it.systemModel],
       ['后处理类型', it.afterType], ['后处理', it.after],
       ['资料类型', it.kind], ['故障码', it.code],
       ['标签', (it.tags || []).join('、')], ['文件名', it.fileName], ['大小', fmtSize(it.size)],
@@ -658,6 +692,7 @@ function renderDetailMeta() {
     if (f.type === 'textarea') return `<label class="erow"><b>${f.label}</b><textarea data-f="${f.key}" rows="2">${esc(val)}</textarea></label>`;
     if (f.key === 'series') return `<label class="erow"><b>${f.label}</b><input data-f="series" list="eSeriesList" value="${esc(val)}" placeholder="如 J6P / 豪沃 T7H"></label><datalist id="eSeriesList">${(MODELS[it.brand] || []).map(m => `<option value="${esc(m)}">`).join('')}</datalist>`;
     if (f.key === 'engineModel') return `<label class="erow"><b>${f.label}</b><input data-f="engineModel" list="eEngineModelList" value="${esc(val)}" placeholder="如 ISF / WP12 / YC6K"></label><datalist id="eEngineModelList">${(ENGINE_MODELS[it.engine] || []).map(m => `<option value="${esc(m)}">`).join('')}</datalist>`;
+    if (f.key === 'systemModel') return `<label class="erow"><b>${f.label}</b><input data-f="systemModel" list="eSystemModelList" value="${esc(val)}" placeholder="如 CM2150 / CM2880 / EDC17"></label><datalist id="eSystemModelList">${(SYSTEM_MODELS[it.system] || []).map(m => `<option value="${esc(m)}">`).join('')}</datalist>`;
     return `<label class="erow"><b>${f.label}</b><input data-f="${f.key}" value="${esc(val)}"${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}></label>`;
   }).join('');
   html += [
@@ -681,6 +716,11 @@ function renderDetailMeta() {
     const cur = sysSel.value;
     const list = SYSTEM_GROUPS[sysCatSel.value] || SYSTEMS;
     sysSel.innerHTML = ['<option value="">不指定</option>'].concat(list.map(v => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(v)}</option>`)).join('');
+  };
+  // 换电控系统后，型号输入框的建议跟着换
+  if (sysSel) sysSel.onchange = () => {
+    const dl = $('#eSystemModelList');
+    if (dl) dl.innerHTML = (SYSTEM_MODELS[sysSel.value] || []).map(m => `<option value="${esc(m)}">`).join('');
   };
 }
 
@@ -718,7 +758,7 @@ $('#dSave').onclick = async () => {
       title,
       brand: get('brand'), series: get('series').trim(), year: get('year').trim(),
       engine: get('engine'), engineModel: get('engineModel').trim().toUpperCase(),
-      systemCat: get('systemCat'), system: get('system'),
+      systemCat: get('systemCat'), system: get('system'), systemModel: get('systemModel').trim().toUpperCase(),
       afterType: get('afterType'), after: get('after'), kind: get('kind'),
       code: get('code').trim().toUpperCase(),
       tags: get('tags').split(/[,，]/).map(s => s.trim()).filter(Boolean),
@@ -1245,9 +1285,9 @@ const SYSTEM_RULES = [
 ];
 /* 电控 ECU 品牌 + SCR（与侧栏/表单的 SYSTEMS 对齐） */
 const ECU_BRANDS = [
-  ['康明斯', ['康明斯', 'cummins', 'cm2150', 'cm2350', 'isg', 'isf', 'isde', 'qsb']],
-  ['博世', ['博世', 'bosch', 'edc17', 'edc7', 'edc16']],
-  ['德尔福', ['德尔福', 'delphi']],
+  ['康明斯', ['康明斯', 'cummins', 'cm2150', 'cm2220', 'cm2250', 'cm2350', 'cm2450', 'cm2880', 'cm850', 'cm871', 'isg', 'isf', 'isde', 'qsb']],
+  ['博世', ['博世', 'bosch', 'edc17', 'edc17cv44', 'edc17cv54', 'edc7', 'edc16', 'md1']],
+  ['德尔福', ['德尔福', 'delphi', 'dcm3.3', 'dcm6.2', 'dcm7.1']],
   ['潍柴自主', ['潍柴', 'weichai', 'wp10', 'wp12', 'wp13', 'wd615']],
   ['玉柴自主', ['玉柴', 'yuchai', 'yc6', 'yc4']],
   ['解放自主', ['解放自主', '锡柴', 'ca6dl']]
@@ -1280,7 +1320,8 @@ const KIND_RULES = [
 
 function hasKw(hay, kw) {
   const s = String(hay).toLowerCase(), k = String(kw).toLowerCase();
-  if (/^[a-z0-9][a-z0-9\-]*$/.test(k)) {
+  // 字母数字短码（含点的 B6.7 / DCM6.2 也一样）按词边界匹配，避免 ISB6.7 被认成 B6.7
+  if (/^[a-z0-9][a-z0-9.\-]*$/.test(k)) {
     const re = new RegExp('(^|[^a-z0-9])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^a-z0-9])');
     return re.test(s);
   }
@@ -1303,12 +1344,19 @@ function guessSeries(base, brand) {
   }
   return '';
 }
+/* 型号短码匹配：左边必须是词边界，右边可以是数字/点（如 ISB6.7 里的 ISB），但不能是字母——
+   这样 ISB6.7 认成 ISB 而不是 B6.7，WP10H 也不会被误认成 WP10 */
+function modelMatch(base, m) {
+  const s = String(base).toLowerCase(), k = String(m).toLowerCase();
+  const re = new RegExp('(^|[^a-z0-9])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^a-z])');
+  return re.test(s);
+}
 /* 文件名里认发动机型号：先认当前品牌的机型，其次全品牌（ISB / ISF / WP12 / YC6K 这类短码按词边界匹配） */
 function guessEngineModel(base, engine) {
   const scan = (list) => {
     let best = '';
     for (const m of list) {
-      if (!hasKw(base, m)) continue;
+      if (!modelMatch(base, m)) continue;
       if (m.length > best.length) best = m;
     }
     return best;
@@ -1319,6 +1367,26 @@ function guessEngineModel(base, engine) {
   }
   for (const b of Object.keys(ENGINE_MODELS)) {
     const hit = scan(ENGINE_MODELS[b]);
+    if (hit) return hit;
+  }
+  return '';
+}
+/* 文件名里认电控型号：先认当前系统的型号，其次全系统（CM2150 / CM2880 / EDC17 这类短码按词边界匹配） */
+function guessSystemModel(base, system) {
+  const scan = (list) => {
+    let best = '';
+    for (const m of list) {
+      if (!modelMatch(base, m)) continue;
+      if (m.length > best.length) best = m;
+    }
+    return best;
+  };
+  if (system) {
+    const hit = scan(SYSTEM_MODELS[system] || []);
+    if (hit) return hit;
+  }
+  for (const s of Object.keys(SYSTEM_MODELS)) {
+    const hit = scan(SYSTEM_MODELS[s]);
     if (hit) return hit;
   }
   return '';
@@ -1339,10 +1407,10 @@ function parseName(fileName) {
   const em = base.match(/国[三四五六]|欧[四五]|[Ee]uro\s*[IVX]+/);
   if (em) tags.push(em[0].toUpperCase());
   TYPE_TAGS.forEach(t => { if (base.includes(t)) tags.push(t); });
-  return { brand, engine, engineModel: guessEngineModel(base, engine), system, systemCat: systemCatOf(system), after: '', afterType, kind, code, year, series: guessModel(base, brand) || guessSeries(base, brand), tags: [...new Set(tags)].slice(0, 6), title: base };
+  return { brand, engine, engineModel: guessEngineModel(base, engine), system, systemCat: systemCatOf(system), systemModel: guessSystemModel(base, system), after: '', afterType, kind, code, year, series: guessModel(base, brand) || guessSeries(base, brand), tags: [...new Set(tags)].slice(0, 6), title: base };
 }
 function summarize(p) {
-  return [p.brand, p.engine || p.system, p.afterType || p.after, p.code || p.series, p.kind].filter(Boolean).slice(0, 3).join(' · ');
+  return [p.brand, p.engine || p.system, p.systemModel || p.afterType || p.after, p.code || p.series, p.kind].filter(Boolean).slice(0, 3).join(' · ');
 }
 
 function setAuto(id, v) {
@@ -1362,7 +1430,7 @@ function autoFill() {
   if (!S.files.length) {
     hint.hidden = true;
     // 文件都删光了：把「自动填的」清掉，用户自己手填的留着
-    ['fTitle', 'fBrand', 'fSeries', 'fYear', 'fEngine', 'fEngineModel', 'fSystemCat', 'fSystem', 'fAfterType', 'fAfter', 'fKind', 'fCode', 'fTags'].forEach(id => {
+    ['fTitle', 'fBrand', 'fSeries', 'fYear', 'fEngine', 'fEngineModel', 'fSystemCat', 'fSystem', 'fSystemModel', 'fAfterType', 'fAfter', 'fKind', 'fCode', 'fTags'].forEach(id => {
       const el = $('#' + id);
       if (el && el.dataset.auto === '1') {
         el.value = ''; delete el.dataset.auto;
@@ -1385,6 +1453,7 @@ function autoFill() {
   setAuto('fEngineModel', pick('engineModel'));
   setAuto('fSystemCat', pick('systemCat'));
   setAuto('fSystem', pick('system'));
+  setAuto('fSystemModel', pick('systemModel'));
   setAuto('fAfterType', pick('afterType'));
   setAuto('fAfter', pick('after'));
   setAuto('fKind', pick('kind'));
@@ -1393,6 +1462,7 @@ function autoFill() {
   setAuto('fSeries', pick('series'));
   seriesPlaceholder();
   engineModelPlaceholder();
+  systemModelPlaceholder();
   setAuto('fTitle', S.files.length === 1 ? parsed[0].title : '');
   if (S.files.length === 1 && tags.length) setAuto('fTags', tags.join(','));   // 多文件时标签各随各的，不合并
 
@@ -1432,14 +1502,14 @@ function renderFiles() {
 
 $('#ahReset').onclick = (e) => {
   e.stopPropagation();
-  ['fTitle', 'fBrand', 'fSeries', 'fYear', 'fEngine', 'fEngineModel', 'fSystemCat', 'fSystem', 'fAfterType', 'fAfter', 'fKind', 'fCode', 'fTags'].forEach(id => {
+  ['fTitle', 'fBrand', 'fSeries', 'fYear', 'fEngine', 'fEngineModel', 'fSystemCat', 'fSystem', 'fSystemModel', 'fAfterType', 'fAfter', 'fKind', 'fCode', 'fTags'].forEach(id => {
     const el = $('#' + id);
     if (el) { delete el.dataset.manual; delete el.dataset.auto; }
   });
   autoFill();
   toast('已按文件名重新识别');
 };
-['fTitle', 'fSeries', 'fYear', 'fEngineModel', 'fCode', 'fTags'].forEach(id => {
+['fTitle', 'fSeries', 'fYear', 'fEngineModel', 'fSystemModel', 'fCode', 'fTags'].forEach(id => {
   const el = $('#' + id);
   if (el) el.addEventListener('input', () => { el.dataset.manual = '1'; delete el.dataset.auto; });
 });
@@ -1600,6 +1670,36 @@ function initEngineModelPicker() {
   engineModelPlaceholder();
 }
 
+/* ===== 电控型号：跟随所选系统给建议，也能自由输入 ===== */
+function systemModelOptions() {
+  const s = $('#fSystem').value;
+  if (s) return (SYSTEM_MODELS[s] || []).map(m => ({ v: m, label: m }));
+  return ALL_SYSTEM_MODELS;
+}
+function systemModelPlaceholder() {
+  const inp = $('#fSystemModel');
+  if (!inp) return;
+  const list = (SYSTEM_MODELS[$('#fSystem').value] || []).slice(0, 3);
+  inp.placeholder = list.length ? '如 ' + list.join(' / ') : '如 CM2150 / CM2880 / EDC17';
+}
+function initSystemModelPicker() {
+  const btn = $('#systemModelBtn'), inp = $('#fSystemModel');
+  if (!btn || !inp) return;
+  btn.addEventListener('click', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const sys = $('#fSystem').value;
+    const list = systemModelOptions();
+    if (!list.length) { toast('这个系统还没有型号清单，直接输入型号就行', true); return; }
+    openPicker({ title: sys ? '型号 · ' + sys : '全部电控型号', ph: '不指定', list }, inp.value, btn, (v) => {
+      inp.value = v.toUpperCase();
+      inp.dataset.manual = '1';
+      delete inp.dataset.auto;
+    });
+  });
+  $('#fSystem').addEventListener('change', systemModelPlaceholder);
+  systemModelPlaceholder();
+}
+
 /* ===== 电控大类换了，电控系统下拉只留该大类下的 ===== */
 function initSystemCatFilter() {
   const cat = $('#fSystemCat'), sys = $('#fSystem');
@@ -1630,13 +1730,13 @@ $('#btnDoUpload').onclick = async () => {
   const meta = {
     brand: $('#fBrand').value, series: $('#fSeries').value.trim(), year: $('#fYear').value.trim(),
     engine: $('#fEngine').value, engineModel: $('#fEngineModel').value.trim().toUpperCase(),
-    systemCat: $('#fSystemCat').value, system: $('#fSystem').value,
+    systemCat: $('#fSystemCat').value, system: $('#fSystem').value, systemModel: $('#fSystemModel').value.trim().toUpperCase(),
     afterType: $('#fAfterType').value, after: $('#fAfter').value, kind: $('#fKind').value, code: $('#fCode').value.trim().toUpperCase(),
     tags: $('#fTags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
     note: $('#fNote').value.trim(), owner: CLIENT_ID
   };
   // 表单里空着、用户也没手动清过的字段 → 用每个文件自己识别出的值
-  const FID = { brand: 'fBrand', series: 'fSeries', year: 'fYear', engine: 'fEngine', engineModel: 'fEngineModel', systemCat: 'fSystemCat', system: 'fSystem', afterType: 'fAfterType', after: 'fAfter', kind: 'fKind', code: 'fCode', tags: 'fTags' };
+  const FID = { brand: 'fBrand', series: 'fSeries', year: 'fYear', engine: 'fEngine', engineModel: 'fEngineModel', systemCat: 'fSystemCat', system: 'fSystem', systemModel: 'fSystemModel', afterType: 'fAfterType', after: 'fAfter', kind: 'fKind', code: 'fCode', tags: 'fTags' };
   const manual = {};
   Object.keys(FID).forEach(k => { const el = $('#' + FID[k]); manual[k] = !!(el && el.dataset.manual === '1'); });
 
@@ -1646,7 +1746,7 @@ $('#btnDoUpload').onclick = async () => {
     const per = parseName(f.name);
     const title = baseTitle ? (S.files.length > 1 ? `${baseTitle} (${i + 1})` : baseTitle) : per.title;
     const m = { ...meta, title, fileName: f.name, fileType: f.type || '', size: f.size };
-    ['brand', 'engine', 'engineModel', 'systemCat', 'system', 'afterType', 'after', 'kind', 'code', 'year', 'series'].forEach(k => {
+    ['brand', 'engine', 'engineModel', 'systemCat', 'system', 'systemModel', 'afterType', 'after', 'kind', 'code', 'year', 'series'].forEach(k => {
       if (!m[k] && !manual[k]) m[k] = per[k] || '';
     });
     if (!manual.tags) m.tags = per.tags.slice(0, 6);
@@ -2045,7 +2145,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 $('#dFull').onclick = () => openViewer(S.cur);
-$$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.model = S.engine = S.engineModel = S.systemCat = S.system = S.afterType = S.after = S.kind = S.codefam = null; S.openBrand = S.openEngine = S.openSystem = S.openAfter = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
+$$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.model = S.engine = S.engineModel = S.systemCat = S.system = S.systemModel = S.afterType = S.after = S.kind = S.codefam = null; S.openBrand = S.openEngine = S.openSystem = S.openSysModel = S.openAfter = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
 $('#btnMenu').onclick = (e) => { e.stopPropagation(); $('#sidebar').classList.toggle('open'); };
 $('.main').addEventListener('click', (e) => { if (innerWidth <= 860 && !e.target.closest('.card')) $('#sidebar').classList.remove('open'); });
 $$('[data-view]').forEach(b => b.onclick = () => {
@@ -2066,6 +2166,7 @@ $$('.modal').forEach(m => m.addEventListener('click', e => {
 initPickers();
 initSeriesPicker();
 initEngineModelPicker();
+initSystemModelPicker();
 initSystemCatFilter();
 $$('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === S.view));
 loadItems();
