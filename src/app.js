@@ -126,7 +126,7 @@ const SYSTEM_MODELS = {
 };
 const ALL_SYSTEM_MODELS = Object.keys(SYSTEM_MODELS).reduce((a, b) => a.concat(SYSTEM_MODELS[b].map(m => ({ v: m, label: b + ' · ' + m }))), []);
 /* 资料类型：维修案例笔记 / 保险盒（保险丝·继电器）定义 */
-const KINDS = ['整车原理图','驾驶室原理图','底盘原理图','发动机原理图','SCR 原理图','案例笔记','保险盒定义','康明斯标定'];
+const KINDS = ['整车原理图','驾驶室原理图','底盘原理图','发动机原理图','ECU原理图','SCR原理图','案例笔记','保险盒定义','康明斯标定'];
 /* 故障码数据统一放在 codes.js（独立数据文件），本文件只负责查询与渲染 */
 
 
