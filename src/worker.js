@@ -244,6 +244,20 @@ function makeItem(meta, { id, key, name, ct, size }) {
   };
 }
 
+/* 列表的边缘缓存：同一个机房 60 秒内重复拉列表直接走缓存，不用每次都读 R2 + 扫自愈。
+   写操作（上传/编辑/删除/修复）后清掉这份缓存；前端上传/删除后本地先改好列表，
+   所以写的那台设备立刻就能看到新数据，别处最多旧 60 秒，轮询会再对账。
+   caches 在本地 mock 里不存在，要先判一下 */
+function itemsCacheKey(url) { return new Request(new URL('/api/items', url).toString()); }
+function purgeItemsCache(ctx, url) {
+  try {
+    if (typeof caches === 'undefined') return;
+    const p = caches.default.delete(itemsCacheKey(url));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(p.catch(() => { }));
+    else p.catch(() => { });
+  } catch { }
+}
+
 /* ---------- 主逻辑 ---------- */
 export default {
   async fetch(req, env, ctx) {
@@ -276,11 +290,28 @@ export default {
         return serveAsset(env, req, p, 31536000);
       }
 
-      /* 列表 */
+      /* 列表：先查边缘缓存（60 秒），没命中再读 R2；写操作会清缓存 */
       if (p === '/api/items' && req.method === 'GET') {
+        const cache = (typeof caches !== 'undefined') ? caches.default : null;
+        const key = itemsCacheKey(url);
+        if (cache) {
+          try {
+            const hit = await cache.match(key);
+            if (hit) return hit;
+          } catch { }
+        }
         try { await healIndex(env); } catch { }
         const idx = await loadIndex(env);
-        return json({ items: idx.items });
+        const res = new Response(JSON.stringify({ items: idx.items }), {
+          headers: { 'content-type': JSON_CT, 'cache-control': 'public, max-age=60' }
+        });
+        if (cache) {
+          try {
+            const put = cache.put(key, res.clone());
+            if (ctx && ctx.waitUntil) ctx.waitUntil(put.catch(() => { }));
+          } catch { }
+        }
+        return res;
       }
 
       /* 校验密钥 */
@@ -307,6 +338,7 @@ export default {
         const item = makeItem(meta, { id, key, name, ct, size: (put && put.size) || size || 0 });
         await putItemDoc(env, item);
         await withLock(() => mutateIndex(env, idx => { idx.items.unshift(item); }));
+        purgeItemsCache(ctx, url);
         return json({ ok: true, item });
       }
 
@@ -370,6 +402,7 @@ export default {
         const item = makeItem(body.meta, { id, key, name, ct, size: (obj && obj.size) || Number(body.size) || 0 });
         await putItemDoc(env, item);
         await withLock(() => mutateIndex(env, idx => { idx.items.unshift(item); }));
+        purgeItemsCache(ctx, url);
         return json({ ok: true, item });
       }
 
@@ -444,6 +477,7 @@ export default {
           idx.items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
         });
         for (const it of adding) await putItemDoc(env, it);
+        purgeItemsCache(ctx, url);
         return json({ ok: true, added: adding.length, total: d.items.length + adding.length });
       }
 
@@ -472,6 +506,7 @@ export default {
         }));
         if (!updated) return json({ error: '没找到这条' }, 404);
         await putItemDoc(env, updated);   // 逐条备份也同步改，否则自愈会把旧信息补回来
+        purgeItemsCache(ctx, url);
         return json({ ok: true, item: updated });
       }
 
@@ -487,6 +522,7 @@ export default {
         if (!res) return json({ error: '没找到这条' }, 404);
         if (res.key) await env.BUCKET.delete(res.key);
         await delItemDoc(env, res.id);
+        purgeItemsCache(ctx, url);
         return json({ ok: true });
       }
 
