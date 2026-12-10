@@ -44,11 +44,11 @@ const AFTER_MODELS = {
   '康明斯 ACM': ['ACM'],
   /* 潍柴自主：潍柴自己的 DCU 叫 DCU1 */
   '潍柴自主': ['DCU1'],
-  '玉柴三立': [],
+  '玉柴三立': ['玉柴三立'],
   /* 天纳克：DCU1.0 / DCU7.0 / Tenneco 7.1 / Tenneco 1.5 / Tenneco ACU */
   '天纳克': ['DCU1.0','DCU7.0','Tenneco 7.1','Tenneco 1.5','Tenneco ACU'],
   /* 凯龙：KL_KX_303（尿素泵集成 DCU） */
-  '凯龙': ['KL_KX_303'],
+  '凯龙': ['凯龙1代','凯龙2.0','凯龙2.1','凯龙3.5'],
   /* 重汽：自制 SCR 一代 / 二代 / 三代 / VI（系统代别） */
   '重汽': ['自制SCR 一代','自制SCR 二代','自制SCR 三代','自制SCR VI'],
   /* 艾可蓝：ActNOx2.0 / 2.1 / 3.0 / 3.1（系统代号） */
@@ -63,7 +63,7 @@ const AFTER_MODELS = {
   '合肥神舟': [],
   '洛特福': [],
   /* 凯德斯：KDS3.1（系统代号，尿素泵集成 DCU） */
-  '凯德斯': ['KDS3.1'],
+  '凯德斯': ['KDS3.1','KDS4.1','KDS5.1'],
   /* 恒和国六和恒和-福爱是同一家，型号一样 */
   '恒和国六': ['Henghe-SCR A1.0','Henghe-SCR L1.0','FAI SCR-A','FAI SCR-L'],
   '凯瑞伟柯斯': [],
@@ -126,7 +126,7 @@ const SYSTEM_MODELS = {
 };
 const ALL_SYSTEM_MODELS = Object.keys(SYSTEM_MODELS).reduce((a, b) => a.concat(SYSTEM_MODELS[b].map(m => ({ v: m, label: b + ' · ' + m }))), []);
 /* 资料类型：维修案例笔记 / 保险盒（保险丝·继电器）定义 */
-const KINDS = ['整车原理图','驾驶室原理图','底盘原理图','发动机原理图','SCR 原理图','案例笔记','保险盒定义','康明斯标定'];
+const KINDS = ['整车原理图','驾驶室原理图','底盘原理图','发动机原理图','ECU原理图','SCR原理图','案例笔记','保险盒定义','康明斯标定'];
 /* 故障码数据统一放在 codes.js（独立数据文件），本文件只负责查询与渲染 */
 
 
