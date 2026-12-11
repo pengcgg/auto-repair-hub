@@ -837,8 +837,8 @@ function setDetailEditUI(editing) {
   $('#dFull').hidden = editing;
   $('#dDownload').hidden = editing;
   $('#dDelete').hidden = editing;
-  // 合并只对首页显示的资料开放（标定、保险盒定义不在首页显示，不能当主条目）
-  $('#dMerge').hidden = editing || !S.cur || isHiddenFromHome(S.cur);
+  // 合并：标定不能当主条目（并进去会丢标定号匹配）；首页的和保险盒的都能当，但只能在同组里并
+  $('#dMerge').hidden = editing || !S.cur || isCalUpload(S.cur);
   $('#dSave').hidden = !editing;
   $('#dCancel').hidden = !editing;
 }
@@ -2536,7 +2536,7 @@ let MG = { sel: new Set() };
 function openMerge() {
   if (!S.cur) return;
   if (!S.key) { toast('合并要密钥，先录入'); openAuth(); return; }
-  if (isHiddenFromHome(S.cur)) { toast('这份资料不在首页显示，不能当合并的主条目', true); return; }
+  if (isCalUpload(S.cur)) { toast('标定资料不能合并', true); return; }
   MG.sel = new Set();
   $('#mgTitle').textContent = S.cur.title;
   $('#mgQ').value = '';
@@ -2545,7 +2545,9 @@ function openMerge() {
 }
 function renderMergeList() {
   const q = ($('#mgQ').value || '').trim().toLowerCase();
-  const cands = S.items.filter(i => i.id !== S.cur.id && !isHiddenFromHome(i)).filter(i => {
+  // 候选和主条目同组：首页的只能并首页的，保险盒的只能并保险盒的（并错组会把资料带出/带进首页）；
+  // 标定永远不进候选（并进去会丢标定号匹配，查询备用就找不到了）
+  const cands = S.items.filter(i => i.id !== S.cur.id && !isCalUpload(i) && isHiddenFromHome(i) === isHiddenFromHome(S.cur)).filter(i => {
     if (!q) return true;
     return ((i.title || '') + ' ' + (i.fileName || '') + ' ' + (i.kind || '')).toLowerCase().includes(q);
   }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -2597,6 +2599,7 @@ $('#mgDo').onclick = async () => {
     renderDetailMeta();
     renderDetailFiles();
     render();   // 被并入的条目没了，侧栏计数和列表要跟着变
+    if (!$('#mFuseList').hidden) renderFuseList();   // 保险盒窗口开着时同步刷新
     toast(`已合并 ${d.merged} 个资料`);
   } catch (e) { toast(e.message, true); }
   finally { btn.disabled = false; }
