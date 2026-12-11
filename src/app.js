@@ -627,35 +627,38 @@ function render() {
   // 卡片
   const grid = $('#grid');
   grid.className = 'grid' + (S.view === 'list' ? ' list' : '');
-  grid.innerHTML = arr.map(i => {
-    const k = fileKind(i.fileName || '', i.fileType || '');
-    const tags = [];
-    if (i.brand) tags.push(`<span class="tag brand">${esc(i.brand)}</span>`);
-    if (i.kind) tags.push(`<span class="tag kind">${esc(i.kind)}</span>`);
-    if (i.code) tags.push(`<span class="tag code">${esc(i.code)}</span>`);
-    if (i.engine) tags.push(`<span class="tag">${esc([i.engine, i.engineModel].filter(Boolean).join(' '))}</span>`);
-    if (i.system) tags.push(`<span class="tag">${esc([i.system, i.systemModel].filter(Boolean).join(' '))}</span>`);
-    if (i.after) tags.push(`<span class="tag">${esc([i.after, i.afterModel].filter(Boolean).join(' '))}</span>`);
-    if (i.files && i.files.length) tags.push(`<span class="tag">📎 ${i.files.length + 1} 个文件</span>`);
-    (i.tags || []).slice(0, 3).forEach(t => tags.push(`<span class="tag">#${esc(t)}</span>`));
-    return `<div class="card" data-id="${i.id}">
-      <div class="ctop">
-        <div class="fico ${k.k}">${k.icon}</div>
-        <div style="min-width:0">
-          <div class="ctitle">${esc(i.title)}</div>
-          <div class="cmeta">${esc([i.series, i.year].filter(Boolean).join(' · ') || i.fileName || '无附件')}</div>
-        </div>
-      </div>
-      <div class="cbody">${tags.join('')}</div>
-      <div class="cfoot"><span>${fmtSize(i.size)}</span><span>${ago(i.createdAt)}</span></div>
-    </div>`;
-  }).join('');
+  grid.innerHTML = arr.map(cardHtml).join('');
 
   grid.querySelectorAll('.card').forEach(c => c.onclick = () => openDetail(c.dataset.id));
   $('#empty').hidden = arr.length > 0;
   buildTree();
   if (_inDetail) { if (window.scrollY !== _sy) window.scrollTo(0, _sy); }
   else if (_restoreScroll) { _restoreScroll = false; window.scrollTo(0, _detailScrollY); }
+}
+
+/* 卡片：首页列表和保险盒窗口共用，同一种显示方式（图标 / 标题 / 标签 / 大小 / 时间） */
+function cardHtml(i) {
+  const k = fileKind(i.fileName || '', i.fileType || '');
+  const tags = [];
+  if (i.brand) tags.push(`<span class="tag brand">${esc(i.brand)}</span>`);
+  if (i.kind) tags.push(`<span class="tag kind">${esc(i.kind)}</span>`);
+  if (i.code) tags.push(`<span class="tag code">${esc(i.code)}</span>`);
+  if (i.engine) tags.push(`<span class="tag">${esc([i.engine, i.engineModel].filter(Boolean).join(' '))}</span>`);
+  if (i.system) tags.push(`<span class="tag">${esc([i.system, i.systemModel].filter(Boolean).join(' '))}</span>`);
+  if (i.after) tags.push(`<span class="tag">${esc([i.after, i.afterModel].filter(Boolean).join(' '))}</span>`);
+  if (i.files && i.files.length) tags.push(`<span class="tag">📎 ${i.files.length + 1} 个文件</span>`);
+  (i.tags || []).slice(0, 3).forEach(t => tags.push(`<span class="tag">#${esc(t)}</span>`));
+  return `<div class="card" data-id="${i.id}">
+    <div class="ctop">
+      <div class="fico ${k.k}">${k.icon}</div>
+      <div style="min-width:0">
+        <div class="ctitle">${esc(i.title)}</div>
+        <div class="cmeta">${esc([i.series, i.year].filter(Boolean).join(' · ') || i.fileName || '无附件')}</div>
+      </div>
+    </div>
+    <div class="cbody">${tags.join('')}</div>
+    <div class="cfoot"><span>${fmtSize(i.size)}</span><span>${ago(i.createdAt)}</span></div>
+  </div>`;
 }
 
 /* ================= 详情 ================= */
@@ -2510,31 +2513,21 @@ function renderFuseList() {
   const q = ($('#fuseListQ').value || '').trim().toLowerCase();
   const list = S.items.filter(i => i.kind === '保险盒定义').filter(i => {
     if (!q) return true;
-    return ((i.title || '') + ' ' + (i.fileName || '') + ' ' + (i.brand || '') + ' ' + (i.series || '')).toLowerCase().includes(q);
+    // 和首页搜索一样：标题 / 品牌 / 车型 / 文件名都认，纯字母再去拼音首字母里找（如 jf → 解放）
+    const hay = [i.title, i.brand, i.series, i.year, i.engine, i.engineModel, i.systemCat, i.system, i.systemModel, i.after, i.afterModel, i.kind, i.code, (i.tags || []).join(' '), i.note, i.fileName, (i.files || []).map(f => f.fileName).join(' ')].join(' ').toLowerCase();
+    return q.split(/\s+/).every(w => hay.includes(w) || (/^[a-z0-9]+$/.test(w) && pyOf(i).includes(w)));
   }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   $('#fuseListMeta').textContent = list.length ? `共 ${list.length} 份保险盒定义` : '';
-  $('#fuseList').innerHTML = list.length ? list.map(it => `
-    <div class="coderow">
-      <div class="codekey"><b>${esc(it.brand || '—')}</b><span style="display:block;font-weight:400;color:var(--dim);font-size:11px">${esc(fmtSize(it.size))} · ${esc(fmtDate(it.createdAt))}</span></div>
-      <div>
-        <div style="font-size:13px;word-break:break-all">${esc(it.title || it.fileName)}</div>
-        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
-          <a class="btn primary" href="/api/file/${esc(it.id)}?dl=1">⬇ 下载</a>
-          <button class="btn" type="button" data-fuse-detail="${esc(it.id)}">详情</button>
-        </div>
-      </div>
-    </div>`).join('') : '<div class="hint" style="padding:26px;text-align:center">还没有保险盒定义的资料<br>上传时资料类型选「保险盒定义」就会收进这里，首页不显示</div>';
+  const box = $('#fuseList');
+  // 显示方式和首页一样：同一套卡片（图标 / 标题 / 标签 / 大小 / 时间），点卡片进详情
+  box.innerHTML = list.length ? list.map(cardHtml).join('') : '<div class="hint" style="padding:26px;text-align:center">还没有保险盒定义的资料<br>上传时资料类型选「保险盒定义」就会收进这里，首页不显示</div>';
+  box.querySelectorAll('.card').forEach(c => c.onclick = () => openDetail(c.dataset.id));
 }
 $('#sideFuseList').onclick = () => {
   openFuseList();
   if (innerWidth <= 860) $('#sidebar').classList.remove('open');
 };
 $('#fuseListQ').oninput = () => renderFuseList();
-$('#fuseList').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-fuse-detail]');
-  if (!b) return;
-  openDetail(b.dataset.fuseDetail);
-});
 
 /* ================= 合并资料 =================
  * 上传完发现几个文件是一份资料：在主条目的详情里点「合并」，勾选要并进来的条目；
