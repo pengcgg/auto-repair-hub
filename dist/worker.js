@@ -320,6 +320,25 @@ function purgeItemsCache(ctx, url) {
   } catch { }
 }
 
+/* 文件 / 缩略图的边缘缓存：第一次下载后把副本留在离用户近的 Cloudflare 机房，
+   之后再下（或换台设备下）直接走机房缓存，不用每次回 R2 取，跨境回源那一段省掉。
+   文件内容按 id 不变，天然适合缓存；索引仍然每次先查，所以删掉的资料链接立刻
+   失效、缓存里的副本访问不到，文件名也按索引现取（改名后下载名是对的）。
+   Range 请求（PDF 分段）不走这里，照旧回 R2 */
+function edgeCache() { return (typeof caches !== 'undefined') ? caches.default : null; }
+function fileCacheKey(url, kind, id) { return new Request(new URL(`/api/${kind}/${id}`, url).toString()); }
+function purgeFileCache(ctx, url, id, kinds = ['file', 'thumb']) {
+  const cache = edgeCache();
+  if (!cache) return;
+  for (const kind of kinds) {
+    try {
+      const p = cache.delete(fileCacheKey(url, kind, id));
+      if (ctx && ctx.waitUntil) ctx.waitUntil(p.catch(() => { }));
+      else p.catch(() => { });
+    } catch { }
+  }
+}
+
 /* ---------- 主逻辑 ---------- */
 export default {
   async fetch(req, env, ctx) {
@@ -728,6 +747,10 @@ export default {
           if (f && f.id) await env.BUCKET.delete(`thumbs/${f.id}.jpg`).catch(() => { });
         }
         await delItemDoc(env, res.id);
+        purgeFileCache(ctx, url, res.id);
+        for (const f of (Array.isArray(res.files) ? res.files : [])) {
+          if (f && f.id) purgeFileCache(ctx, url, f.id);
+        }
         purgeItemsCache(ctx, url);
         return json({ ok: true });
       }
@@ -759,6 +782,7 @@ export default {
           return null;
         }));
         if (owner) await putItemDoc(env, owner);
+        purgeFileCache(ctx, url, id, ['thumb']);   // 重新生成过的话，边缘缓存里的旧缩略图清掉
         purgeItemsCache(ctx, url);
         return json({ ok: true });
       }
@@ -766,13 +790,34 @@ export default {
       if (p.startsWith('/api/thumb/') && (req.method === 'GET' || req.method === 'HEAD')) {
         const id = p.slice('/api/thumb/'.length);
         if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) return new Response('没找到', { status: 404 });
+        // 缩略图也走边缘缓存：第一次看后留在近处机房，换设备看也秒开
+        const cache = req.method === 'GET' ? edgeCache() : null;
+        const cacheKey = fileCacheKey(url, 'thumb', id);
+        if (cache) {
+          try {
+            const hit = await cache.match(cacheKey);
+            if (hit) {
+              if (req.headers.get('if-none-match') === hit.headers.get('etag')) {
+                return new Response(null, { status: 304, headers: hit.headers });
+              }
+              return hit;
+            }
+          } catch { }
+        }
         const obj = await env.BUCKET.get(`thumbs/${id}.jpg`);
         if (!obj) return new Response('没找到', { status: 404 });
         const etag = `"thumb-${id}-${obj.size}"`;
         const h = new Headers({ 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800', etag });
         if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: h });
         h.set('content-length', String(obj.size));
-        return new Response(req.method === 'HEAD' ? null : obj.body, { status: 200, headers: h });
+        const res = new Response(req.method === 'HEAD' ? null : obj.body, { status: 200, headers: h });
+        if (cache) {
+          try {
+            const put = cache.put(cacheKey, res.clone());
+            if (ctx && ctx.waitUntil) ctx.waitUntil(put.catch(() => { }));
+          } catch { }
+        }
+        return res;
       }
 
       /* 文件读取 / 下载 */
@@ -838,10 +883,38 @@ export default {
           return new Response(obj.body, { status: 206, headers: base });
         }
 
+        /* 边缘缓存：下过一次的文件副本留在近处机房，再下直接走缓存不回 R2。
+           缓存键不带查询串，预览和下载共用一份；content-disposition 不进缓存，
+           每次按当前文件名现设（改名后下载名立刻是对的） */
+        const cache = req.method === 'GET' ? edgeCache() : null;
+        const cacheKey = fileCacheKey(url, 'file', id);
+        if (cache) {
+          try {
+            const hit = await cache.match(cacheKey);
+            if (hit) {
+              const h = new Headers(hit.headers);
+              h.set('content-disposition', disp(isDl ? 'attachment' : 'inline', item.fileName || 'file'));
+              h.set('etag', etag);
+              return new Response(hit.body, { status: 200, headers: h });
+            }
+          } catch { }
+        }
+
         const obj = await env.BUCKET.get(item.key);
         if (!obj) return new Response('文件不在了', { status: 404 });
         base.set('content-length', String(obj.size ?? size));
-        return new Response(obj.body, { status: 200, headers: base });
+        const res = new Response(obj.body, { status: 200, headers: base });
+        const total = Number(obj.size ?? size) || 0;
+        if (cache && total > 0 && total <= 100 * 1024 * 1024) {
+          try {
+            const store = res.clone();
+            const sh = new Headers(store.headers);
+            sh.delete('content-disposition');
+            const put = cache.put(cacheKey, new Response(store.body, { status: 200, headers: sh }));
+            if (ctx && ctx.waitUntil) ctx.waitUntil(put.catch(() => { }));
+          } catch { }
+        }
+        return res;
       }
 
       return json({ error: 'not found' }, 404);
