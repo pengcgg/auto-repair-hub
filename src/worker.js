@@ -189,6 +189,23 @@ function stampOf(item) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+/* 按扩展名猜文件类型：老合并记录里没存 fileType，拆出来时靠它补（新合并的会直接存 fileType） */
+const MIME_BY_EXT = {
+  pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml', heic: 'image/heic',
+  mp4: 'video/mp4', mov: 'video/quicktime', avi: 'video/x-msvideo', mkv: 'video/x-matroska', webm: 'video/webm',
+  mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4',
+  zip: 'application/zip', rar: 'application/vnd.rar', '7z': 'application/x-7z-compressed', tar: 'application/x-tar', gz: 'application/gzip',
+  doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  txt: 'text/plain', md: 'text/markdown', json: 'application/json', xml: 'text/xml', csv: 'text/csv',
+  dwg: 'application/acad', dxf: 'application/dxf', bil: 'application/octet-stream'
+};
+function mimeFromName(name) {
+  const e = (String(name || '').split('.').pop() || '').toLowerCase();
+  return MIME_BY_EXT[e] || 'application/octet-stream';
+}
+
 /* ---------- Range 解析（R2 只认 {offset,length}，不能直接透传 Headers） ---------- */
 function parseRange(h, size) {
   if (!h) return null;
@@ -577,7 +594,8 @@ export default {
           const take = (f) => {
             if (!f || !f.key || !f.fileName || have.has(f.id)) return false;
             have.add(f.id);
-            extras.push({ id: f.id, fileName: f.fileName, size: Number(f.size) || 0, key: f.key });
+            // fileType 也存下来：拆出来时恢复成独立资料，预览要靠它定 content-type
+            extras.push({ id: f.id, fileName: f.fileName, size: Number(f.size) || 0, key: f.key, fileType: f.fileType || '' });
             addSize += Number(f.size) || 0;
             return true;
           };
@@ -585,7 +603,7 @@ export default {
             const si = idx.items.findIndex(x => x.id === fid);
             if (si < 0) continue;
             const src = idx.items[si];
-            let took = take({ id: src.id, fileName: src.fileName, size: src.size, key: src.key });
+            let took = take({ id: src.id, fileName: src.fileName, size: src.size, key: src.key, fileType: src.fileType });
             // 被并入的条目如果本身还带着合并进来的文件，一并带过来（展平，不嵌套）
             for (const f of (Array.isArray(src.files) ? src.files : [])) took = take(f) || took;
             if (took) mergedIds.push(fid);
@@ -603,6 +621,42 @@ export default {
         for (const id of res.mergedIds) await delItemDoc(env, id);
         purgeItemsCache(ctx, url);
         return json({ ok: true, item: res.primary, merged: res.mergedIds.length });
+      }
+
+      /* 拆分：把主条目里合并进来的一个文件拆出来，恢复成一条独立资料。
+         文件的 id 就是它原来那条的 id（合并时留着），拆出来继续用这个 id，
+         旧链接、逐条备份都能对上；分类按前端传来的 meta（文件名重新识别的结果），
+         fileType 优先用合并时存的，没有就按扩展名猜 */
+      if (p.startsWith('/api/items/') && p.endsWith('/split') && req.method === 'POST') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const id = p.slice('/api/items/'.length, -'/split'.length);
+        const body = await req.json().catch(() => ({}));
+        const fileId = String(body.fileId || '');
+        if (!id || !fileId || fileId === id) return json({ error: '参数不对' }, 400);
+        const meta = body.meta && typeof body.meta === 'object' ? body.meta : {};
+        const res = await withLock(() => mutateIndex(env, idx => {
+          const pi = idx.items.findIndex(x => x.id === id);
+          if (pi < 0) return null;
+          const primary = idx.items[pi];
+          const files = Array.isArray(primary.files) ? primary.files : [];
+          const fi = files.findIndex(f => f && f.id === fileId);
+          if (fi < 0) return { error: '这条里没有这个文件' };
+          if (idx.items.some(x => x.id === fileId)) return { error: '已经是独立的资料了' };
+          const f = files[fi];
+          primary.files = files.filter((_, j) => j !== fi);
+          primary.size = Math.max(0, (Number(primary.size) || 0) - (Number(f.size) || 0));
+          primary.updatedAt = new Date().toISOString();
+          const item = makeItem(meta, { id: f.id, key: f.key, name: f.fileName, ct: f.fileType || mimeFromName(f.fileName), size: Number(f.size) || 0 });
+          item.owner = primary.owner || '';
+          idx.items.push(item);
+          return { primary, item };
+        }));
+        if (!res) return json({ error: '没找到这条' }, 404);
+        if (res.error) return json({ error: res.error }, 400);
+        await putItemDoc(env, res.primary);
+        await putItemDoc(env, res.item);
+        purgeItemsCache(ctx, url);
+        return json({ ok: true, item: res.primary, restored: res.item });
       }
 
       /* 修改资料信息（只改元信息，不动文件；标题 / 分类 / 标签 / 备注都能改） */

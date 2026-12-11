@@ -852,13 +852,48 @@ function renderDetailFiles() {
   if (!files.length) { box.innerHTML = ''; box.style.display = 'none'; return; }
   box.style.display = '';
   box.innerHTML = `<div class="mrow"><b>合并的文件</b><span>${files.length} 个文件，共 ${fmtSize(files.reduce((s, f) => s + (Number(f.size) || 0), 0))}（主文件另算）</span></div>` +
-    files.map(f => `<div class="frow"><span class="fname">${esc(f.fileName)}</span><a class="btn ghost" href="/api/file/${esc(f.id)}?dl=1">⬇ 下载</a><button class="btn ghost" type="button" data-view-file="${esc(f.id)}" data-view-name="${esc(f.fileName)}">打开</button></div>`).join('');
+    files.map(f => `<div class="frow"><span class="fname">${esc(f.fileName)}</span><a class="btn ghost" href="/api/file/${esc(f.id)}?dl=1">⬇ 下载</a><button class="btn ghost" type="button" data-view-file="${esc(f.id)}" data-view-name="${esc(f.fileName)}">打开</button><button class="btn ghost" type="button" data-split-file="${esc(f.id)}" data-split-name="${esc(f.fileName)}">拆出</button></div>`).join('');
 }
 $('#dFiles').addEventListener('click', (e) => {
   const b = e.target.closest('[data-view-file]');
-  if (!b) return;
-  openViewer({ id: b.dataset.viewFile, fileName: b.dataset.viewName, fileType: '', title: b.dataset.viewName });
+  if (b) { openViewer({ id: b.dataset.viewFile, fileName: b.dataset.viewName, fileType: '', title: b.dataset.viewName }); return; }
+  const s = e.target.closest('[data-split-file]');
+  if (s) doSplit(s.dataset.splitFile, s.dataset.splitName);
 });
+
+/* ---------- 拆分：把合并进来的一个文件拆出来，恢复成一条独立资料 ----------
+ * 分类按文件名重新识别（和上传时一样），认不出来的类型跟主条目走；
+ * 文件的 id 就是它原来那条的 id，拆出来继续用，旧链接不受影响 */
+async function doSplit(fileId, fileName) {
+  if (!S.cur) return;
+  if (!S.key) { toast('拆分要密钥，先录入'); openAuth(); return; }
+  if (!confirm(`确定把《${fileName}》拆出来，恢复成一条独立资料？`)) return;
+  const meta = parseName(fileName);
+  if (!meta.kind) meta.kind = S.cur.kind;
+  try {
+    const r = await fetch('/api/items/' + S.cur.id + '/split', {
+      method: 'POST',
+      headers: { 'x-admin-key': S.key, 'content-type': 'application/json' },
+      body: JSON.stringify({ fileId, meta })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 401) { toast('密钥不对', true); openAuth(); return; }
+    if (!r.ok || !d.ok) throw new Error(d.error || '拆分失败');
+    const updated = normalizeItem(d.item);
+    const restored = normalizeItem(d.restored);
+    const i = S.items.findIndex(x => x.id === updated.id);
+    if (i >= 0) S.items[i] = updated;
+    S.items.push(restored);
+    S.cur = updated;
+    $('#dTitle').textContent = updated.title;
+    renderDetailMeta();
+    renderDetailFiles();
+    render();   // 拆出来的条目回来了，侧栏计数和列表要跟着变
+    if (!$('#mFuseList').hidden) renderFuseList();
+    if (!$('#mCalList').hidden) renderCalList();
+    toast(`已拆出《${restored.title}》`);
+  } catch (e) { toast(e.message, true); }
+}
 
 $('#dEdit').onclick = () => {
   if (!S.cur) return;
