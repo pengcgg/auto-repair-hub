@@ -606,8 +606,9 @@ export default {
           const take = (f) => {
             if (!f || !f.key || !f.fileName || have.has(f.id)) return false;
             have.add(f.id);
-            // fileType 也存下来：拆出来时恢复成独立资料，预览要靠它定 content-type
-            extras.push({ id: f.id, fileName: f.fileName, size: Number(f.size) || 0, key: f.key, fileType: f.fileType || '' });
+            // fileType 也存下来：拆出来时恢复成独立资料，预览要靠它定 content-type；
+            // thumb 标记也带上，缩略图按文件 id 存（thumbs/<id>.jpg），合并后照样能用
+            extras.push({ id: f.id, fileName: f.fileName, size: Number(f.size) || 0, key: f.key, fileType: f.fileType || '', ...(f.thumb ? { thumb: true } : {}) });
             addSize += Number(f.size) || 0;
             return true;
           };
@@ -615,7 +616,7 @@ export default {
             const si = idx.items.findIndex(x => x.id === fid);
             if (si < 0) continue;
             const src = idx.items[si];
-            let took = take({ id: src.id, fileName: src.fileName, size: src.size, key: src.key, fileType: src.fileType });
+            let took = take({ id: src.id, fileName: src.fileName, size: src.size, key: src.key, fileType: src.fileType, thumb: src.thumb });
             // 被并入的条目如果本身还带着合并进来的文件，一并带过来（展平，不嵌套）
             for (const f of (Array.isArray(src.files) ? src.files : [])) took = take(f) || took;
             if (took) mergedIds.push(fid);
@@ -660,6 +661,7 @@ export default {
           primary.updatedAt = new Date().toISOString();
           const item = makeItem(meta, { id: f.id, key: f.key, name: f.fileName, ct: f.fileType || mimeFromName(f.fileName), size: Number(f.size) || 0 });
           item.owner = primary.owner || '';
+          if (f.thumb) item.thumb = true;
           idx.items.push(item);
           return { primary, item };
         }));
@@ -716,13 +718,58 @@ export default {
         }));
         if (!res) return json({ error: '没找到这条' }, 404);
         if (res.key) await env.BUCKET.delete(res.key);
-        // 主条目还带着合并进来的文件，一起删掉，不留孤儿
+        await env.BUCKET.delete(`thumbs/${res.id}.jpg`).catch(() => { });
+        // 主条目还带着合并进来的文件，一起删掉，不留孤儿（缩略图也一起）
         for (const f of (Array.isArray(res.files) ? res.files : [])) {
           if (f && f.key) await env.BUCKET.delete(f.key).catch(() => { });
+          if (f && f.id) await env.BUCKET.delete(`thumbs/${f.id}.jpg`).catch(() => { });
         }
         await delItemDoc(env, res.id);
         purgeItemsCache(ctx, url);
         return json({ ok: true });
+      }
+
+      /* 图片缩略图：上传图片时浏览器顺带压一张小的（最长边 1280 的 JPEG）传上来，
+         存 thumbs/<id>.jpg，条目（或合并记录）上标 thumb:true。详情预览先看它，
+         几百 KB 秒开，不用等好几 MB 的原图；全屏先显示它、原图下完自动换上。
+         老图片靠侧栏「🖼 生成缩略图」在浏览器里逐张补 */
+      if (p.startsWith('/api/thumb/') && req.method === 'PUT') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const id = p.slice('/api/thumb/'.length);
+        if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) return json({ error: '参数不对' }, 400);
+        const ct = req.headers.get('content-type') || '';
+        if (!ct.startsWith('image/')) return json({ error: '缩略图要是图片' }, 400);
+        const buf = await req.arrayBuffer();
+        if (!buf.byteLength || buf.byteLength > 3 * 1024 * 1024) return json({ error: '缩略图大小不对' }, 400);
+        // 先确认条目存在（主条目或合并记录），免得存了孤儿缩略图
+        const idx0 = await loadIndex(env);
+        const exists = idx0.items.some(x => x.id === id || (Array.isArray(x.files) && x.files.some(f => f && f.id === id)));
+        if (!exists) return json({ error: '没找到这条' }, 404);
+        await env.BUCKET.put(`thumbs/${id}.jpg`, buf, { httpMetadata: { contentType: 'image/jpeg' } });
+        const owner = await withLock(() => mutateIndex(env, idx => {
+          const it = idx.items.find(x => x.id === id);
+          if (it) { it.thumb = true; return it; }
+          for (const x of idx.items) {
+            const f = (Array.isArray(x.files) ? x.files : []).find(f => f && f.id === id);
+            if (f) { f.thumb = true; return x; }
+          }
+          return null;
+        }));
+        if (owner) await putItemDoc(env, owner);
+        purgeItemsCache(ctx, url);
+        return json({ ok: true });
+      }
+
+      if (p.startsWith('/api/thumb/') && (req.method === 'GET' || req.method === 'HEAD')) {
+        const id = p.slice('/api/thumb/'.length);
+        if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) return new Response('没找到', { status: 404 });
+        const obj = await env.BUCKET.get(`thumbs/${id}.jpg`);
+        if (!obj) return new Response('没找到', { status: 404 });
+        const etag = `"thumb-${id}-${obj.size}"`;
+        const h = new Headers({ 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800', etag });
+        if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: h });
+        h.set('content-length', String(obj.size));
+        return new Response(req.method === 'HEAD' ? null : obj.body, { status: 200, headers: h });
       }
 
       /* 文件读取 / 下载 */

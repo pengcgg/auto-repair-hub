@@ -693,7 +693,8 @@ function openDetail(id) {
   const url = `/api/file/${it.id}`;
   let pv = '<div class="no">这份资料没有附件，只有文字记录</div>';
   if (it.fileName) {
-    if (k.k === 'img') pv = `<img src="${url}" alt="" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'no',textContent:'图片加载失败，点下面「下载」看原图'}))">`;
+    // 有缩略图先看缩略图（几百 KB 秒开），没有或加载失败再看原图
+    if (k.k === 'img') pv = `<img src="${it.thumb ? `/api/thumb/${it.id}` : url}" data-full="${url}" alt="" decoding="async">`;
     else if (k.k === 'pdf') pv = '<div class="pdfholder" id="dPdf"></div>';
     else if (k.k === 'vid') pv = `<video src="${url}" controls playsinline></video>`;
     else if (k.k === 'aud') pv = `<audio src="${url}" controls style="width:90%"></audio>`;
@@ -716,6 +717,12 @@ function openDetail(id) {
     const fb = $('#pvFull');
     if (fb) fb.onclick = (e) => { e.stopPropagation(); openViewer(it); };
     pvBox.querySelectorAll('img,#dCad').forEach(im => { im.onclick = () => openViewer(it); });
+    const pvImg = pvBox.querySelector('img');
+    if (pvImg) pvImg.onerror = () => {
+      // 缩略图没了就换原图；原图也失败才报错
+      if (pvImg.dataset.full && pvImg.getAttribute('src') !== pvImg.dataset.full) pvImg.src = pvImg.dataset.full;
+      else pvImg.replaceWith(Object.assign(document.createElement('div'), { className: 'no', textContent: '图片加载失败，点下面「下载」看原图' }));
+    };
   }
   if ($('#dPre')) {
     fetch(url).then(r => r.text()).then(t => { $('#dPre').textContent = t.slice(0, 200000); }).catch(() => { $('#dPre').textContent = '读取失败'; });
@@ -726,7 +733,8 @@ function openDetail(id) {
   setDetailEditUI(false);
 
   const dl = $('#dDownload');
-  dl.href = it.fileName ? url + '?dl=1' : '#';
+  // 带上版本戳：改过标题（文件名跟着变）后下载不吃旧缓存，拿到的就是新名字
+  dl.href = it.fileName ? url + '?dl=1&v=' + (Date.parse(it.updatedAt || it.createdAt || '') || 0) : '#';
   dl.style.display = it.fileName ? '' : 'none';
   renderDetailFiles();
   $('#mDetail').hidden = false;
@@ -1262,7 +1270,7 @@ function paintViewer() {
 
   $('#vTitle').textContent = it.title || it.fileName;
   $('#vMeta').textContent = [it.fileName, ext, it.size ? fmtSize(it.size) : ''].filter(Boolean).join('  ·  ');
-  $('#vDl').href = url + '?dl=1';
+  $('#vDl').href = url + '?dl=1&v=' + (Date.parse(it.updatedAt || it.createdAt || '') || 0);
   $('#vCount').textContent = `第 ${VW.idx + 1} / ${VW.list.length} 份`;
   $('#vPrev').disabled = VW.idx <= 0;
   $('#vNext').disabled = VW.idx >= VW.list.length - 1;
@@ -1276,8 +1284,33 @@ function paintViewer() {
   VW._cad = null;
   if (k.k === 'img') {
     body.classList.add('canzoom');
-    body.innerHTML = `<img src="${url}" alt="${esc(it.title || '')}">` + LOADER;
-    watchLoad('#vBody img');
+    body.innerHTML = LOADER;
+    const im = document.createElement('img');
+    im.alt = it.title || '';
+    body.prepend(im);
+    const l = $('#vLoad');
+    const hide = () => { if (l) l.classList.add('gone'); };
+    // 有缩略图先显示缩略图（秒开），原图在后台下，下完自动换上，放大看才清楚；
+    // 缩略图没了就直接看原图
+    let stage = it.thumb ? 'thumb' : 'full';
+    im.onload = () => {
+      hide();
+      if (stage === 'thumb') {
+        stage = 'full';
+        const pre = new Image();
+        pre.onload = () => {
+          const cur = VW.list[VW.idx];
+          if (cur && cur.id === it.id && im.isConnected) im.src = url;
+        };
+        pre.src = url;
+      }
+    };
+    im.onerror = () => {
+      if (stage === 'thumb') { stage = 'full'; im.src = url; }
+      else if (l) l.textContent = '加载失败，点右上角 ⤓ 下载后查看';
+    };
+    im.src = it.thumb ? '/api/thumb/' + it.id : url;
+    setTimeout(hide, 8000);
   } else if (k.k === 'pdf') {
     paintViewerPdf(url, body, it);
   } else if (k.k === 'cad') {
@@ -2054,7 +2087,18 @@ $('#btnDoUpload').onclick = async () => {
     $('#upStatus').textContent = `上传中 ${i + 1}/${S.files.length}：${f.name}`;
     try {
       const it = await uploadOne(f, m);
-      if (it) added.push(it);
+      if (it) {
+        added.push(it);
+        // 图片顺带生成缩略图（后台做，不挡上传进度；失败也不影响原图）
+        if (f.size > THUMB_SKIP_BYTES && fileKind(f.name, f.type || '').k === 'img') {
+          makeThumbBlob(f).then(b => sendThumb(it.id, b)).then(ok => {
+            if (!ok) return;
+            it.thumb = true;
+            const cur = S.items.find(x => x.id === it.id);
+            if (cur) cur.thumb = true;
+          }).catch(() => { });
+        }
+      }
       ok++;
     } catch (e) { fail++; console.error(e); }
   }
@@ -2149,6 +2193,56 @@ function uploadOne(file, meta) {
     xhr.onerror = () => reject(new Error('网络错误'));
     xhr.send(file);
   });
+}
+
+/* ================= 图片缩略图 =================
+ * 原图动不动好几 MB，详情预览等它下完太慢。上传图片时在浏览器里顺带压一张
+ * 最长边 1280 的 JPEG（通常 100~300KB）传上去当缩略图，预览先看它秒开，
+ * 点全屏先显示它、原图下完自动换上。老图片用侧栏「🖼 生成缩略图」批量补。
+ * 原图本来就小（≤300KB）的不生成，预览直接看原图。 */
+const THUMB_MAX = 1280;
+const THUMB_SKIP_BYTES = 300 * 1024;
+
+async function makeThumbBlob(src) {
+  // src: File/Blob。解不出来（HEIC 等）或本来就小 → null，预览回退原图
+  let bmp = null, revoke = null;
+  try {
+    if (window.createImageBitmap) {
+      // from-image：按 EXIF 方向摆正，手机拍的照片缩略图才不会躺倒
+      bmp = await createImageBitmap(src, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(src));
+    } else {
+      const u = URL.createObjectURL(src);
+      revoke = () => URL.revokeObjectURL(u);
+      bmp = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = u; });
+    }
+    const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight;
+    if (!w || !h) return null;
+    const scale = Math.min(1, THUMB_MAX / Math.max(w, h));
+    if (scale === 1 && src.size <= THUMB_SKIP_BYTES) return null;
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(w * scale));
+    cv.height = Math.max(1, Math.round(h * scale));
+    const cx = cv.getContext('2d');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);   // PNG 透明底转 JPEG 先垫白
+    cx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    return await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.82));
+  } catch { return null; }
+  finally {
+    if (bmp && bmp.close) { try { bmp.close(); } catch { } }
+    if (revoke) revoke();
+  }
+}
+
+async function sendThumb(id, blob) {
+  if (!id || !blob) return false;
+  try {
+    const r = await fetch('/api/thumb/' + id, {
+      method: 'PUT',
+      headers: { 'x-admin-key': S.key, 'content-type': 'image/jpeg' },
+      body: blob
+    });
+    return r.ok;
+  } catch { return false; }
 }
 
 /* ================= 密钥 ================= */
@@ -2714,4 +2808,44 @@ $('#btnBackup').onclick = async () => {
     toast('已备份：' + (d.key || ''));
   } catch (e) { toast(e.message || '备份失败', true); }
   finally { btn.disabled = false; }
+};
+
+/* 老图片补缩略图：逐张下载原图、在浏览器里压小、传回去。
+   原图本来就小的跳过；解不出来的（HEIC 等）跳过，预览仍看原图。
+   合并进来的图片文件也一并补（缩略图按文件 id 存） */
+let _thumbing = false;
+$('#btnThumbs').onclick = async () => {
+  if (_thumbing) return;
+  if (!S.key) { openAuth(); return; }
+  const targets = [];
+  for (const it of S.items) {
+    if (it.fileName && !it.thumb && (it.size || 0) > THUMB_SKIP_BYTES && fileKind(it.fileName, it.fileType || '').k === 'img')
+      targets.push({ id: it.id, mark: () => { it.thumb = true; } });
+    for (const f of (Array.isArray(it.files) ? it.files : [])) {
+      if (f && f.fileName && !f.thumb && (f.size || 0) > THUMB_SKIP_BYTES && fileKind(f.fileName, f.fileType || '').k === 'img')
+        targets.push({ id: f.id, mark: () => { f.thumb = true; } });
+    }
+  }
+  if (!targets.length) { toast('没有需要生成缩略图的图片'); return; }
+  if (!confirm(`有 ${targets.length} 张图片还没有缩略图，要逐张下载原图生成吗？\n建议在 Wi-Fi 下做，生成后图片预览会快很多。`)) return;
+  _thumbing = true;
+  const btn = $('#btnThumbs');
+  const old = btn.textContent;
+  btn.disabled = true;
+  let ok = 0, skip = 0;
+  for (let i = 0; i < targets.length; i++) {
+    const t = targets[i];
+    btn.textContent = `🖼 生成中 ${i + 1}/${targets.length}`;
+    try {
+      const r = await fetch('/api/file/' + t.id);
+      if (!r.ok) throw new Error('下载原图失败');
+      const tb = await makeThumbBlob(await r.blob());
+      if (tb && await sendThumb(t.id, tb)) { t.mark(); ok++; }
+      else skip++;
+    } catch { skip++; }
+  }
+  btn.disabled = false;
+  btn.textContent = old;
+  _thumbing = false;
+  toast(`缩略图生成完成：成功 ${ok} 张${skip ? `，跳过 ${skip} 张` : ''}`);
 };

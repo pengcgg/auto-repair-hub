@@ -3,6 +3,7 @@
  * 列表 /api/items：网络优先，断网回上次缓存的列表；
  * 看过的文件 /api/file/<id>：缓存下来，没网也能再看（只缓存 inline 预览，?dl=1 下载不缓存，
  * 单个文件超过 50MB 不缓存，文件缓存最多留 40 个，满了删最早的）；
+ * 图片缩略图 /api/thumb/<id>：单独缓存（最多 300 张），预览秒开、离线也能看；
  * 上传 / 写接口一律不拦截、不缓存。
  *
  * 教训（2026-12-10，v1 的 bug）：PDF 预览是按 256KB 一段一段取的（Range 请求），
@@ -12,6 +13,7 @@
  * 所以：带 Range 头的请求一律不拦截、直接走网络；只缓存状态码 200 的完整响应。 */
 const SHELL = 'rh-shell-v2';
 const FILES = 'rh-files-v2';
+const THUMBS = 'rh-thumbs-v1';
 const APP_SHELL = [
   '/', '/index.html', '/manifest.webmanifest',
   '/codes.js', '/fc-codes.js', '/bosch-codes.js',
@@ -27,7 +29,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== FILES).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== FILES && k !== THUMBS).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -50,6 +52,23 @@ self.addEventListener('fetch', (e) => {
         if (res.ok) {
           const c = await caches.open(SHELL);
           c.put(request, res.clone()).catch(() => {});
+        }
+        return res;
+      }).catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  /* 图片缩略图：缓存优先，看过的预览秒开、离线也能看（缩略图内容不变，不怕旧） */
+  if (u.pathname.startsWith('/api/thumb/')) {
+    e.respondWith(
+      caches.match(request).then(async (hit) => {
+        if (hit) return hit;
+        const res = await fetch(request);
+        if (res.status === 200) {
+          const c = await caches.open(THUMBS);
+          c.put(request, res.clone()).catch(() => {});
+          trimCache(c, 300).catch(() => {});
         }
         return res;
       }).catch(() => caches.match(request))
