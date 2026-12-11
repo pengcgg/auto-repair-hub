@@ -141,6 +141,7 @@ const S = {
   nav: 'all',
   brand: null, model: null, engine: null, engineModel: null, systemCat: null, system: null, systemModel: null, after: null, afterModel: null, kind: null,
   openBrand: null, openEngine: null, openSystem: null, openSysModel: null, openAfter: null,
+  grpOpen: {},   // 侧栏分组手动展开/收起状态（默认都收起）
   q: '',
   view: localStorage.getItem('rh_view') || 'grid',
   key: localStorage.getItem('rh_key') || '',
@@ -364,6 +365,13 @@ function filtered() {
 }
 
 /* ================= 侧栏 ================= */
+/* 分组默认都收起（打开网站不再自动展开柴油车型），点标题展开/收起，
+   手动状态记在 S.grpOpen，重新渲染不会把展开的组又收回去；
+   组里有生效的筛选时自动展开，除非用户手动收起过 */
+const grpOpenCls = (key, filterOn) => {
+  const m = (S.grpOpen || {})[key];
+  return (m === true || (filterOn && m !== false)) ? 'open' : '';
+};
 function buildTree() {
   const counts = { brand: {}, engine: {}, engineModel: {}, systemCat: {}, system: {}, systemModel: {}, after: {}, afterModel: {}, kind: {} };
   const mtree = {};                       // 品牌 → { 车型: 数量 }
@@ -426,7 +434,7 @@ function buildTree() {
   };
 
   const brandGroup = `
-    <div class="grp ${S.brand || !S.engine && !S.system && !S.after && !S.kind ? 'open' : ''}">
+    <div class="grp ${grpOpenCls('brand', !!S.brand)}" data-grp="brand">
       <div class="grphead"><span class="car">▶</span><b>🚚 柴油车型</b><em>${Object.values(counts.brand).reduce((a, b) => a + b, 0) || ''}</em></div>
       <div class="grpbody">
         ${brandList.map(b => {
@@ -450,8 +458,8 @@ function buildTree() {
 
   // 二级分组通用：顶层节点可展开看第二级，点顶层看整组，点第二级只看那一项；
   // 电控系统多一级型号（thirdOf 给出第二级下的第三级，如 康明斯 ECU → CM2150 / CM2880）
-  const twoLevel = (title, tops, subsOf, countsTop, tree, openKey, curTop, curSub, fTop, fSub, thirdOf, thirdTree, curThird, fThird, openThirdKey) => `
-    <div class="grp ${curTop || curSub || curThird ? 'open' : ''}">
+  const twoLevel = (grpKey, title, tops, subsOf, countsTop, tree, openKey, curTop, curSub, fTop, fSub, thirdOf, thirdTree, curThird, fThird, openThirdKey) => `
+    <div class="grp ${grpOpenCls(grpKey, !!(curTop || curSub || curThird))}" data-grp="${grpKey}">
       <div class="grphead"><span class="car">▶</span><b>${title}</b><em>${Object.values(countsTop).reduce((a, b) => a + b, 0) || ''}</em></div>
       <div class="grpbody">
         ${tops.map(t => {
@@ -488,8 +496,8 @@ function buildTree() {
     Object.keys(tree[t] || {}).forEach(s => { if (!seen.has(normKey(s))) { out.push(s); seen.add(normKey(s)); } });
     return out;
   };
-  const engineGroup = twoLevel('🔧 发动机品牌', ENGINES, b => subsWithExtra(ENGINE_MODELS[b], etree, b), counts.engine, etree, 'openEngine', S.engine, S.engineModel, 'engine', 'engineModel');
-  const systemGroup = twoLevel('⚡ 电控系统', SYSTEM_CATS, c => subsWithExtra(SYSTEM_GROUPS[c], stree, c), counts.systemCat, stree, 'openSystem', S.systemCat, S.system, 'systemCat', 'system',
+  const engineGroup = twoLevel('engine', '🔧 发动机品牌', ENGINES, b => subsWithExtra(ENGINE_MODELS[b], etree, b), counts.engine, etree, 'openEngine', S.engine, S.engineModel, 'engine', 'engineModel');
+  const systemGroup = twoLevel('system', '⚡ 电控系统', SYSTEM_CATS, c => subsWithExtra(SYSTEM_GROUPS[c], stree, c), counts.systemCat, stree, 'openSystem', S.systemCat, S.system, 'systemCat', 'system',
     (c, s) => subsWithExtra(SYSTEM_MODELS[s], smtree, s), smtree, S.systemModel, 'systemModel', 'openSysModel');
   // 后处理顶层就是供应商：清单内的在前，资料里出现的自定义供应商补在「其他」前面
   const afterTops = AFTER.slice();
@@ -499,14 +507,14 @@ function buildTree() {
     const at = afterTops.indexOf('其他');
     extraAfter.forEach(s => { if (!seen.has(normKey(s))) { afterTops.splice(at < 0 ? afterTops.length : at, 0, s); seen.add(normKey(s)); } });
   }
-  const afterGroup = twoLevel('💨 后处理系统', afterTops, t => subsWithExtra(AFTER_MODELS[t], amtree, t), counts.after, amtree, 'openAfter', S.after, S.afterModel, 'after', 'afterModel');
+  const afterGroup = twoLevel('after', '💨 后处理系统', afterTops, t => subsWithExtra(AFTER_MODELS[t], amtree, t), counts.after, amtree, 'openAfter', S.after, S.afterModel, 'after', 'afterModel');
   const groups = [
     { id: 'kind', title: '📝 资料类型', list: KINDS.filter(k => !isHiddenKind(k)), count: counts.kind, cur: S.kind }
   ];
 
   const wrap = $('#tree');
   wrap.innerHTML = brandGroup + engineGroup + systemGroup + afterGroup + groups.map(g => `
-    <div class="grp ${g.cur ? 'open' : ''}">
+    <div class="grp ${grpOpenCls(g.id, !!g.cur)}" data-grp="${g.id}">
       <div class="grphead"><span class="car">▶</span><b>${g.title}</b><em>${Object.values(g.count || {}).reduce((a, b) => a + b, 0) || ''}</em></div>
       <div class="grpbody">
         ${g.list.map((name, idx) => {
@@ -517,7 +525,11 @@ function buildTree() {
       </div>
     </div>`).join('');
 
-  wrap.querySelectorAll('.grphead').forEach(h => h.onclick = () => h.parentElement.classList.toggle('open'));
+  wrap.querySelectorAll('.grphead').forEach(h => h.onclick = () => {
+    const grp = h.parentElement;
+    const open = grp.classList.toggle('open');
+    (S.grpOpen = S.grpOpen || {})[grp.dataset.grp] = open;
+  });
 
   // 二级展开/收起（不影响筛选）：data-exp 是「层:值」，不带冒号的是老柴油车型
   wrap.querySelectorAll('[data-exp]').forEach(el => el.onclick = (e) => {

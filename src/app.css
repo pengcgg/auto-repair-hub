@@ -69,8 +69,9 @@ a{color:inherit;text-decoration:none}
 .shell{display:flex;min-height:calc(100vh - 56px)}
 .sidebar{
   width:264px;flex:0 0 264px;border-right:1px solid var(--line);
-  padding:14px 12px 80px;position:sticky;top:56px;height:calc(100vh - 56px);
-  overflow-y:auto;background:rgba(12,17,24,.5);
+  padding:14px 12px 12px;position:sticky;top:56px;height:calc(100vh - 56px);
+  overflow:hidden;background:rgba(12,17,24,.5);
+  display:flex;flex-direction:column;
 }
 .side-block{margin-bottom:14px}
 .side-head{font-size:10.5px;letter-spacing:2px;color:var(--dim);padding:6px 10px;text-transform:uppercase}
@@ -113,7 +114,9 @@ a{color:inherit;text-decoration:none}
 .node.mdl .dot{width:4px;height:4px;background:#2b3d50}
 .node.mdl.on{color:#fff;background:linear-gradient(90deg,rgba(45,212,191,.13),rgba(56,189,248,.05))}
 .node.mdl.on .dot{background:var(--acc)}
-.sidefoot{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 4px 0;border-top:1px solid var(--line);margin-top:8px;background:linear-gradient(transparent,#0a0e13 30%)}
+/* 分类树自己滚动，底部统计和按钮固定在侧栏底部，不再浮在列表上面重叠 */
+#tree{flex:1;min-height:0;overflow-y:auto}
+.sidefoot{flex:0 0 auto;display:flex;gap:8px;padding:10px 4px 0;border-top:1px solid var(--line);margin-top:8px}
 .stat{flex:1;text-align:center;padding:6px 0}
 .stat span{display:block;font-size:13px;color:var(--acc);font-weight:600}
 .stat small{font-size:10px;color:var(--dim)}
