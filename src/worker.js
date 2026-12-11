@@ -321,7 +321,7 @@ function purgeItemsCache(ctx, url) {
    之后再下（或换台设备下）直接走机房缓存，不用每次回 R2 取，跨境回源那一段省掉。
    文件内容按 id 不变，天然适合缓存；索引仍然每次先查，所以删掉的资料链接立刻
    失效、缓存里的副本访问不到，文件名也按索引现取（改名后下载名是对的）。
-   Range 请求（PDF 分段）不走这里，照旧回 R2 */
+   Range 请求（PDF 分段、并行下载分段）命中缓存时从副本里切一段发，没命中回 R2 */
 function edgeCache() { return (typeof caches !== 'undefined') ? caches.default : null; }
 function fileCacheKey(url, kind, id) { return new Request(new URL(`/api/${kind}/${id}`, url).toString()); }
 function purgeFileCache(ctx, url, id, kinds = ['file', 'thumb']) {
@@ -334,6 +334,35 @@ function purgeFileCache(ctx, url, id, kinds = ['file', 'thumb']) {
       else p.catch(() => { });
     } catch { }
   }
+}
+
+/* 从整份缓存里流式切一段出来（Range 请求命中边缘缓存时用）：
+   边读边丢、边读边发，内存只占一小块，不把整份文件读进内存 */
+function sliceStream(body, start, length) {
+  const reader = body.getReader();
+  let skipped = 0, sent = 0;
+  return new ReadableStream({
+    async pull(controller) {
+      while (sent < length) {
+        const { done, value } = await reader.read();
+        if (done) { controller.close(); return; }
+        let chunk = value;
+        if (skipped < start) {
+          const skip = Math.min(chunk.byteLength, start - skipped);
+          skipped += skip;
+          chunk = chunk.subarray(skip);
+          if (!chunk.byteLength) continue;
+        }
+        if (sent + chunk.byteLength > length) chunk = chunk.subarray(0, length - sent);
+        sent += chunk.byteLength;
+        controller.enqueue(chunk);
+        return;
+      }
+      controller.close();
+      try { await reader.cancel(); } catch { }
+    },
+    cancel() { return reader.cancel().catch(() => { }); }
+  });
 }
 
 /* ---------- 主逻辑 ---------- */
@@ -873,10 +902,21 @@ export default {
           return new Response(null, { status: 416, headers: base });
         }
         if (rg) {
-          const obj = await env.BUCKET.get(item.key, { range: { offset: rg.start, length: rg.length } });
-          if (!obj) return new Response('文件不在了', { status: 404 });
           base.set('content-range', `bytes ${rg.start}-${rg.start + rg.length - 1}/${size}`);
           base.set('content-length', String(rg.length));
+          // 边缘缓存里有整份副本就直接切一段发（并行下载的分段、PDF 分段都受益），
+          // 没有再回 R2 按段取
+          const cache = edgeCache();
+          if (cache) {
+            try {
+              const hit = await cache.match(fileCacheKey(url, 'file', id));
+              if (hit && hit.body && Number(hit.headers.get('content-length')) === size) {
+                return new Response(sliceStream(hit.body, rg.start, rg.length), { status: 206, headers: base });
+              }
+            } catch { }
+          }
+          const obj = await env.BUCKET.get(item.key, { range: { offset: rg.start, length: rg.length } });
+          if (!obj) return new Response('文件不在了', { status: 404 });
           return new Response(obj.body, { status: 206, headers: base });
         }
 

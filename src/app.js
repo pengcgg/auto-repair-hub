@@ -735,6 +735,9 @@ function openDetail(id) {
   const dl = $('#dDownload');
   // 带上版本戳：改过标题（文件名跟着变）后下载不吃旧缓存，拿到的就是新名字
   dl.href = it.fileName ? url + '?dl=1&v=' + (Date.parse(it.updatedAt || it.createdAt || '') || 0) : '#';
+  dl.dataset.pdl = it.id;
+  dl.dataset.pdlName = it.fileName || '';
+  dl.dataset.pdlSize = it.size || 0;
   dl.style.display = it.fileName ? '' : 'none';
   renderDetailFiles();
   $('#mDetail').hidden = false;
@@ -861,7 +864,7 @@ function renderDetailFiles() {
   if (!files.length) { box.innerHTML = ''; box.style.display = 'none'; return; }
   box.style.display = '';
   box.innerHTML = `<div class="mrow"><b>合并的文件</b><span>${files.length} 个文件，共 ${fmtSize(files.reduce((s, f) => s + (Number(f.size) || 0), 0))}（主文件另算）</span></div>` +
-    files.map(f => `<div class="frow"><span class="fname">${esc(f.fileName)}</span><a class="btn ghost" href="/api/file/${esc(f.id)}?dl=1">⬇ 下载</a><button class="btn ghost" type="button" data-view-file="${esc(f.id)}" data-view-name="${esc(f.fileName)}">打开</button><button class="btn ghost" type="button" data-split-file="${esc(f.id)}" data-split-name="${esc(f.fileName)}">拆出</button></div>`).join('');
+    files.map(f => `<div class="frow"><span class="fname">${esc(f.fileName)}</span><a class="btn ghost" href="/api/file/${esc(f.id)}?dl=1" data-pdl="${esc(f.id)}" data-pdl-name="${esc(f.fileName)}" data-pdl-size="${Number(f.size) || 0}">⬇ 下载</a><button class="btn ghost" type="button" data-view-file="${esc(f.id)}" data-view-name="${esc(f.fileName)}">打开</button><button class="btn ghost" type="button" data-split-file="${esc(f.id)}" data-split-name="${esc(f.fileName)}">拆出</button></div>`).join('');
 }
 $('#dFiles').addEventListener('click', (e) => {
   const b = e.target.closest('[data-view-file]');
@@ -1270,7 +1273,11 @@ function paintViewer() {
 
   $('#vTitle').textContent = it.title || it.fileName;
   $('#vMeta').textContent = [it.fileName, ext, it.size ? fmtSize(it.size) : ''].filter(Boolean).join('  ·  ');
-  $('#vDl').href = url + '?dl=1&v=' + (Date.parse(it.updatedAt || it.createdAt || '') || 0);
+  const vDl = $('#vDl');
+  vDl.href = url + '?dl=1&v=' + (Date.parse(it.updatedAt || it.createdAt || '') || 0);
+  vDl.dataset.pdl = it.id;
+  vDl.dataset.pdlName = it.fileName || '';
+  vDl.dataset.pdlSize = it.size || 0;
   $('#vCount').textContent = `第 ${VW.idx + 1} / ${VW.list.length} 份`;
   $('#vPrev').disabled = VW.idx <= 0;
   $('#vNext').disabled = VW.idx >= VW.list.length - 1;
@@ -2245,6 +2252,114 @@ async function sendThumb(id, blob) {
   } catch { return false; }
 }
 
+/* ================= 大文件并行下载 =================
+ * 单条连接跨境下载跑不满带宽（延迟高、丢包，一条连接的速度有上限）。
+ * 大文件切成 4MB 一段、6 段同时下再拼起来，通常快好几倍。
+ * 5MB 以下普通下载就够快；超过 300MB 怕手机内存不够，也走普通下载。
+ * 下载中按钮显示进度和速度，再点一次取消；失败自动回退普通下载。 */
+const PDL_MIN = 5 * 1024 * 1024;
+const PDL_MAX = 300 * 1024 * 1024;
+const PDL_SEG = 4 * 1024 * 1024;
+const PDL_CONC = 6;
+let _pdl = null;   // { id, abort } 同一时间只下一个
+
+async function parallelDownload(id, name, size, btn) {
+  if (_pdl) {
+    if (_pdl.id === id) _pdl.abort.abort();
+    else toast('已有一个文件在下载，先等它下完', true);
+    return;
+  }
+  const abort = new AbortController();
+  _pdl = { id, abort };
+  const oldText = btn ? btn.textContent : '';
+  const segs = Math.ceil(size / PDL_SEG);
+  const parts = new Array(segs);
+  let next = 0, doneBytes = 0, lastShow = 0;
+  const t0 = Date.now();
+  const show = () => {
+    if (!btn) return;
+    const now = Date.now();
+    if (now - lastShow < 250 && doneBytes < size) return;
+    lastShow = now;
+    const pct = Math.min(100, Math.floor(doneBytes / size * 100));
+    const spd = doneBytes / Math.max(1, now - t0) * 1000;
+    btn.textContent = `下载中 ${pct}% · ${fmtSize(spd)}/s（点取消）`;
+  };
+  show();
+  async function worker() {
+    while (next < segs) {
+      const i = next++;
+      const start = i * PDL_SEG;
+      const end = Math.min(size, start + PDL_SEG) - 1;
+      let lastErr = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        let got = 0;
+        try {
+          const r = await fetch('/api/file/' + id, { headers: { range: `bytes=${start}-${end}` }, signal: abort.signal });
+          if (r.status !== 206 || !r.body) throw new Error('服务器不支持分段 (' + r.status + ')');
+          const reader = r.body.getReader();
+          const chunks = [];
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(value);
+            got += value.byteLength;
+            doneBytes += value.byteLength;
+            show();
+          }
+          if (got !== end - start + 1) throw new Error('分段大小不对');
+          parts[i] = chunks;
+          lastErr = null;
+          break;
+        } catch (e) {
+          doneBytes -= got;   // 这段没下完，进度退回去重试
+          if (abort.signal.aborted) throw e;
+          lastErr = e;
+          await new Promise(res => setTimeout(res, 600 * (attempt + 1)));
+        }
+      }
+      if (lastErr) throw lastErr;
+    }
+  }
+  try {
+    await Promise.all(Array.from({ length: Math.min(PDL_CONC, segs) }, worker));
+    const blob = new Blob(parts.flat(), { type: 'application/octet-stream' });
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = u;
+    a.download = name || 'file';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    toast('下载完成：' + (name || ''));
+  } catch (e) {
+    if (abort.signal.aborted) toast('已取消下载');
+    else {
+      toast('并行下载失败，改走普通下载', true);
+      const a = document.createElement('a');
+      a.href = '/api/file/' + id + '?dl=1';
+      a.download = name || '';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+  } finally {
+    _pdl = null;
+    if (btn) btn.textContent = oldText;
+  }
+}
+
+/* 下载按钮统一入口：带 data-pdl 的链接，大文件走并行，小文件走普通下载 */
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a[data-pdl]');
+  if (!a) return;
+  const size = Number(a.dataset.pdlSize) || 0;
+  if (size < PDL_MIN || size > PDL_MAX) return;
+  e.preventDefault();
+  parallelDownload(a.dataset.pdl, a.dataset.pdlName || '', size, a);
+});
+
 /* ================= 密钥 ================= */
 function openAuth() { $('#mAuth').hidden = false; $('#authInput').value = S.key; }
 $('#btnAuth').onclick = openAuth;
@@ -2593,7 +2708,7 @@ function renderLocalCal(list) {
     list.map(it => `
       <div class="mrow"><b>${esc(it.calCode || '标定文件')}</b><span>${esc(it.fileName)} · ${esc(fmtSize(it.size))} · ${esc(fmtDate(it.createdAt))}</span></div>
       <div style="margin:8px 0 12px;display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn primary" href="/api/file/${esc(it.id)}?dl=1">⬇ 下载这个文件</a>
+        <a class="btn primary" href="/api/file/${esc(it.id)}?dl=1" data-pdl="${esc(it.id)}" data-pdl-name="${esc(it.fileName)}" data-pdl-size="${Number(it.size) || 0}">⬇ 下载这个文件</a>
         <button class="btn" type="button" data-local-detail="${esc(it.id)}">查看详情</button>
       </div>`).join('') + `</div>`;
 }
@@ -2623,7 +2738,7 @@ function renderCalList() {
       <div>
         <div style="font-size:13px;word-break:break-all">${esc(it.fileName)}</div>
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
-          <a class="btn primary" href="/api/file/${esc(it.id)}?dl=1">⬇ 下载</a>
+          <a class="btn primary" href="/api/file/${esc(it.id)}?dl=1" data-pdl="${esc(it.id)}" data-pdl-name="${esc(it.fileName)}" data-pdl-size="${Number(it.size) || 0}">⬇ 下载</a>
           <button class="btn" type="button" data-cal-detail="${esc(it.id)}">详情</button>
         </div>
       </div>
