@@ -730,11 +730,14 @@ function openDetail(id) {
     if (fb) fb.onclick = (e) => { e.stopPropagation(); openViewer(it); };
     pvBox.querySelectorAll('img,#dCad').forEach(im => { im.onclick = () => openViewer(it); });
     const pvImg = pvBox.querySelector('img');
-    if (pvImg) pvImg.onerror = () => {
-      // 缩略图没了就换原图；原图也失败才报错
-      if (pvImg.dataset.full && pvImg.getAttribute('src') !== pvImg.dataset.full) pvImg.src = pvImg.dataset.full;
-      else pvImg.replaceWith(Object.assign(document.createElement('div'), { className: 'no', textContent: '图片加载失败，点下面「下载」看原图' }));
-    };
+    if (pvImg) {
+      pvImg.onerror = () => {
+        // 缩略图没了就换原图；原图也失败才报错
+        if (pvImg.dataset.full && pvImg.getAttribute('src') !== pvImg.dataset.full) pvImg.src = pvImg.dataset.full;
+        else pvImg.replaceWith(Object.assign(document.createElement('div'), { className: 'no', textContent: '图片加载失败，点下面「下载」看原图' }));
+      };
+      if (k.k === 'img') lazyThumb(it, pvImg);   // 老图片没缩略图：原图加载完顺手补一张
+    }
   }
   if ($('#dPre')) {
     fetch(url).then(r => r.text()).then(t => { $('#dPre').textContent = t.slice(0, 200000); }).catch(() => { $('#dPre').textContent = '读取失败'; });
@@ -876,11 +879,11 @@ function renderDetailFiles() {
   if (!files.length) { box.innerHTML = ''; box.style.display = 'none'; return; }
   box.style.display = '';
   box.innerHTML = `<div class="mrow"><b>合并的文件</b><span>${files.length} 个文件，共 ${fmtSize(files.reduce((s, f) => s + (Number(f.size) || 0), 0))}（主文件另算）</span></div>` +
-    files.map(f => `<div class="frow"><span class="fname">${esc(f.fileName)}</span><a class="btn ghost" href="/api/file/${esc(f.id)}?dl=1" data-pdl="${esc(f.id)}" data-pdl-name="${esc(f.fileName)}" data-pdl-size="${Number(f.size) || 0}">⬇ 下载</a><button class="btn ghost" type="button" data-view-file="${esc(f.id)}" data-view-name="${esc(f.fileName)}">打开</button><button class="btn ghost" type="button" data-split-file="${esc(f.id)}" data-split-name="${esc(f.fileName)}">拆出</button></div>`).join('');
+    files.map(f => `<div class="frow"><span class="fname">${esc(f.fileName)}</span><a class="btn ghost" href="/api/file/${esc(f.id)}?dl=1" data-pdl="${esc(f.id)}" data-pdl-name="${esc(f.fileName)}" data-pdl-size="${Number(f.size) || 0}">⬇ 下载</a><button class="btn ghost" type="button" data-view-file="${esc(f.id)}" data-view-name="${esc(f.fileName)}" data-view-size="${Number(f.size) || 0}" data-view-thumb="${f.thumb ? '1' : ''}">打开</button><button class="btn ghost" type="button" data-split-file="${esc(f.id)}" data-split-name="${esc(f.fileName)}">拆出</button></div>`).join('');
 }
 $('#dFiles').addEventListener('click', (e) => {
   const b = e.target.closest('[data-view-file]');
-  if (b) { openViewer({ id: b.dataset.viewFile, fileName: b.dataset.viewName, fileType: '', title: b.dataset.viewName }); return; }
+  if (b) { openViewer({ id: b.dataset.viewFile, fileName: b.dataset.viewName, fileType: '', title: b.dataset.viewName, size: Number(b.dataset.viewSize) || 0, thumb: !!b.dataset.viewThumb }); return; }
   const s = e.target.closest('[data-split-file]');
   if (s) doSplit(s.dataset.splitFile, s.dataset.splitName);
 });
@@ -1322,6 +1325,8 @@ function paintViewer() {
           if (cur && cur.id === it.id && im.isConnected) im.src = url;
         };
         pre.src = url;
+      } else {
+        lazyThumb(it, im);   // 直接看的原图：顺手补缩略图，下次秒开
       }
     };
     im.onerror = () => {
@@ -2262,6 +2267,34 @@ async function sendThumb(id, blob) {
     });
     return r.ok;
   } catch { return false; }
+}
+
+/* 老图片打开时顺手补缩略图：原图已经加载进浏览器了，直接从图片元素压一张
+   传回去，不用重新下载原图，也不用批量跑一趟。常看的图很快都有缩略图，
+   不看的不浪费流量。没存密钥的设备跳过（访客只看不补）；每张本次打开只试一次 */
+const _thumbTried = new Set();
+function lazyThumb(it, imgEl) {
+  if (!it || it.thumb || !S.key || !imgEl) return;
+  if ((it.size || 0) <= THUMB_SKIP_BYTES) return;
+  if (_thumbTried.has(it.id)) return;
+  _thumbTried.add(it.id);
+  const gen = async () => {
+    try {
+      const w = imgEl.naturalWidth, h = imgEl.naturalHeight;
+      if (!w || !h) return;
+      const scale = Math.min(1, THUMB_MAX / Math.max(w, h));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(w * scale));
+      cv.height = Math.max(1, Math.round(h * scale));
+      const cx = cv.getContext('2d');
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+      cx.drawImage(imgEl, 0, 0, cv.width, cv.height);
+      const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.82));
+      if (blob && await sendThumb(it.id, blob)) it.thumb = true;
+    } catch { }
+  };
+  if (imgEl.complete && imgEl.naturalWidth) gen();
+  else imgEl.addEventListener('load', gen, { once: true });
 }
 
 /* ================= 大文件并行下载 =================
