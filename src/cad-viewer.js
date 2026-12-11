@@ -553,7 +553,7 @@
     opt = opt || {};
     const st = {
       dark: opt.dark !== false,
-      dpr: Math.min(2, window.devicePixelRatio || 1),
+      dpr: Math.min(3, window.devicePixelRatio || 1),
       view: null,
       raf: 0,
       dragging: false,

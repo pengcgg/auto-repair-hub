@@ -955,7 +955,7 @@ async function paintDetailCad(url) {
     await loadKit('cad');
     const scene = await window.CAD.open(url);
     if (!cv.isConnected) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
     const w = Math.max(220, cv.clientWidth || 300);
     const h = Math.round(Math.min(320, Math.max(170, w * 0.58)));
     cv.style.height = h + 'px';
@@ -1077,11 +1077,15 @@ async function renderPdfPreview(url, box, it) {
     const vp1 = page.getViewport({ scale: 1 });
     const scale = Math.min(3, w / vp1.width);
     const vp = page.getViewport({ scale });
+    /* 画布按屏幕像素密度出图：以前按 1 倍渲染，3 倍屏手机上会被浏览器放大 3 倍显示，所以糊 */
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
     const cv = document.createElement('canvas');
-    cv.width = Math.round(vp.width);
-    cv.height = Math.round(vp.height);
+    cv.width = Math.round(vp.width * dpr);
+    cv.height = Math.round(vp.height * dpr);
+    cv.style.width = Math.round(vp.width) + 'px';
+    cv.style.height = Math.round(vp.height) + 'px';
     cv.className = 'pdfthumb';
-    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
     if (box._pvToken !== token) return;
     box.innerHTML = '';
     box.appendChild(cv);
@@ -1167,7 +1171,11 @@ function paintViewerPdf(url, body, it) {
         const vp1 = page.getViewport({ scale: 1 });
         const cssScale = (availW() / vp1.width) * VZ.zoom;
         const vp = page.getViewport({ scale: cssScale });
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        /* 按屏幕真实像素密度出图：以前上限 2 倍，iPhone 14 Pro Max 是 3 倍屏，画布会被浏览器再放大 1.5 倍，全屏看就是糊的；
+           单页画布超约 1600 万像素时往下压，老系统 Safari 画布有上限，超了会直接画空白 */
+        let dpr = Math.min(3, window.devicePixelRatio || 1);
+        const px = vp.width * vp.height * dpr * dpr;
+        if (px > 16000000) dpr = Math.max(1, Math.sqrt(16000000 / (vp.width * vp.height)));
         const cv = document.createElement('canvas');
         cv.width = Math.round(vp.width * dpr);
         cv.height = Math.round(vp.height * dpr);
