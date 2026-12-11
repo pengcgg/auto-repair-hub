@@ -206,6 +206,18 @@ function mimeFromName(name) {
   return MIME_BY_EXT[e] || 'application/octet-stream';
 }
 
+/* 标题改了，文件名跟着改成「标题 + 原扩展名」：下载名走 fileName 字段，
+   R2 里的存储路径（key）不动，合并记录里的 key 也就不受影响 */
+function fileNameFromTitle(title, oldName) {
+  const old = String(oldName || '');
+  const dot = old.lastIndexOf('.');
+  const ext = dot > 0 ? old.slice(dot) : '';
+  const base = String(title || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/[. ]+$/, '').trim();
+  if (!base) return old;
+  if (ext && base.toLowerCase().endsWith(ext.toLowerCase())) return base.slice(0, 200);
+  return base.slice(0, Math.max(1, 200 - ext.length)) + ext;
+}
+
 /* ---------- Range 解析（R2 只认 {offset,length}，不能直接透传 Headers） ---------- */
 function parseRange(h, size) {
   if (!h) return null;
@@ -659,7 +671,8 @@ export default {
         return json({ ok: true, item: res.primary, restored: res.item });
       }
 
-      /* 修改资料信息（只改元信息，不动文件；标题 / 分类 / 标签 / 备注都能改） */
+      /* 修改资料信息（只改元信息，不动文件；标题 / 分类 / 标签 / 备注都能改；
+         标题改了，文件名跟着改成标题 + 原扩展名） */
       if (p.startsWith('/api/items/') && req.method === 'PATCH') {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
         const id = p.slice('/api/items/'.length);
@@ -679,9 +692,12 @@ export default {
         const updated = await withLock(() => mutateIndex(env, idx => {
           const i = idx.items.findIndex(x => x.id === id);
           if (i < 0) return null;
-          Object.assign(idx.items[i], patch);
-          idx.items[i].updatedAt = new Date().toISOString();
-          return idx.items[i];
+          const cur = idx.items[i];
+          const titleChanged = patch.title && patch.title !== cur.title;
+          Object.assign(cur, patch);
+          if (titleChanged && cur.fileName) cur.fileName = fileNameFromTitle(patch.title, cur.fileName);
+          cur.updatedAt = new Date().toISOString();
+          return cur;
         }));
         if (!updated) return json({ error: '没找到这条' }, 404);
         await putItemDoc(env, updated);   // 逐条备份也同步改，否则自愈会把旧信息补回来

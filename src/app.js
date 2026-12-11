@@ -744,7 +744,7 @@ function openDetail(id) {
 
 /* ---------- 详情信息：查看 / 编辑 ---------- */
 /* 可改的字段：标题、分类（品牌 / 车系 / 年款 / 发动机 / 系统 / 后处理 / 类型 / 故障码）、标签、备注。
-   文件名、大小、上传时间是文件本身的属性，只读，不改。 */
+   大小、上传时间是文件本身的属性，只读；文件名不直接改，标题改了它跟着改成标题 + 原扩展名。 */
 const EDIT_FIELDS = [
   { key: 'title', label: '标题', type: 'text' },
   { key: 'brand', label: '柴油车型', type: 'select', list: BRANDS },
@@ -799,6 +799,7 @@ function renderDetailMeta() {
   html += [
     ['文件名', it.fileName], ['大小', fmtSize(it.size)], ['上传', fmtDate(it.createdAt)]
   ].filter(r => r[1]).map(r => `<div class="erow"><b>${r[0]}</b><span class="ro">${esc(r[1])}</span></div>`).join('');
+  if (it.fileName) html += '<div class="hint">标题改了，文件名会跟着改成标题（扩展名不变），下载下来就是新名字</div>';
   $('#dMeta').innerHTML = html;
   // 换品牌后，车型输入框的建议跟着换；换发动机品牌后，机型建议跟着换；换电控大类后，系统下拉只留该大类下的
   const brandSel = $('#dMeta [data-f="brand"]');
