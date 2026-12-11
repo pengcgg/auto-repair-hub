@@ -178,6 +178,13 @@ a{color:inherit;text-decoration:none}
   overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
 }
 .modal[hidden]{display:none}
+/* 弹窗层级：所有弹窗默认 60，同层按 DOM 顺序压——详情（200 行）在标定/保险盒窗口（294/315 行）
+   前面，从窗口里点开详情会被挡住，只能先关窗口才看得到。按“谁从谁里开”排层级：
+   详情 70（压在列表类弹窗上面），合并 85（从详情里开），密钥 90（从哪都能开）；
+   全屏查阅 120 和提示 99 不动 */
+.modal#mDetail{z-index:70}
+.modal#mMerge{z-index:85}
+.modal#mAuth{z-index:90}
 .modalbox{
   width:100%;max-width:520px;margin:auto;flex:0 0 auto;
   max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;
