@@ -297,6 +297,10 @@ async function loadItems() {
 /* 康明斯标定上传件不显示在首页（列表 / 搜索 / 侧栏都不出现），
    只在「康明斯标定」查询不到时作为备用下载 */
 const isCalUpload = (i) => i && i.kind === '康明斯标定';
+/* 首页不显示的资料类型：康明斯标定 + 保险盒定义（列表 / 搜索 / 侧栏计数都不进，
+   只在各自的窗口里看：标定走「🗂 标定资料」，保险盒走「🔌 保险盒定义」） */
+const isHiddenKind = (k) => k === '康明斯标定' || k === '保险盒定义';
+const isHiddenFromHome = (i) => i && isHiddenKind(i.kind);
 
 /* ---------- 拼音首字母 ----------
  * 不引拼音库：用中文排序（localeCompare 'zh' 按拼音排）对界字表二分，单个汉字 → 首字母。
@@ -333,7 +337,7 @@ function pyOf(i) {
 
 function filtered() {
   const q = S.q.trim().toLowerCase();
-  let arr = S.items.slice().filter(i => !isCalUpload(i));
+  let arr = S.items.slice().filter(i => !isHiddenFromHome(i));
   if (S.nav === 'mine') arr = arr.filter(i => i.owner === CLIENT_ID);
   if (S.brand) arr = arr.filter(i => i.brand === S.brand);
   if (S.model) arr = arr.filter(i => modelOf(i.brand, i.series) === S.model);
@@ -347,7 +351,7 @@ function filtered() {
   if (S.kind) arr = arr.filter(i => i.kind === S.kind);
   if (q) {
     arr = arr.filter(i => {
-      const hay = [i.title, i.brand, i.series, i.year, i.engine, i.engineModel, i.systemCat, i.system, i.systemModel, i.after, i.afterModel, i.kind, i.code, (i.tags || []).join(' '), i.note, i.fileName]
+      const hay = [i.title, i.brand, i.series, i.year, i.engine, i.engineModel, i.systemCat, i.system, i.systemModel, i.after, i.afterModel, i.kind, i.code, (i.tags || []).join(' '), i.note, i.fileName, (i.files || []).map(f => f.fileName).join(' ')]
         .join(' ').toLowerCase();
       // 每个词：原文里有就命中；纯字母数字的词再去拼音首字母串里找（如 kms → 康明斯）
       return q.split(/\s+/).every(w => hay.includes(w) || (/^[a-z0-9]+$/.test(w) && pyOf(i).includes(w)));
@@ -368,7 +372,7 @@ function buildTree() {
   const smtree = {};                      // 电控系统 → { 型号: 数量 }，如 康明斯 ECU → CM2150 / CM2880
   const amtree = {};                      // 后处理供应商 → { 型号: 数量 }，如 博世 → DCU17HD01
   S.items.forEach(i => {
-    if (isCalUpload(i)) return;   // 标定上传件不进侧栏计数
+    if (isHiddenFromHome(i)) return;   // 首页不显示的资料不进侧栏计数
     if (i.brand) counts.brand[i.brand] = (counts.brand[i.brand] || 0) + 1;
     if (i.engine) counts.engine[i.engine] = (counts.engine[i.engine] || 0) + 1;
     if (i.engineModel) counts.engineModel[i.engineModel] = (counts.engineModel[i.engineModel] || 0) + 1;
@@ -497,7 +501,7 @@ function buildTree() {
   }
   const afterGroup = twoLevel('💨 后处理系统', afterTops, t => subsWithExtra(AFTER_MODELS[t], amtree, t), counts.after, amtree, 'openAfter', S.after, S.afterModel, 'after', 'afterModel');
   const groups = [
-    { id: 'kind', title: '📝 资料类型', list: KINDS, count: counts.kind, cur: S.kind }
+    { id: 'kind', title: '📝 资料类型', list: KINDS.filter(k => !isHiddenKind(k)), count: counts.kind, cur: S.kind }
   ];
 
   const wrap = $('#tree');
@@ -574,7 +578,7 @@ function render() {
   const _inDetail = !$('#mDetail').hidden;
   const arr = filtered();
 
-  const vis = S.items.filter(i => !isCalUpload(i));
+  const vis = S.items.filter(i => !isHiddenFromHome(i));
   $('#cAll').textContent = vis.length || '';
   $('#cRecent').textContent = Math.min(vis.length, 12) || '';
   $('#cMine').textContent = vis.filter(i => i.owner === CLIENT_ID).length || '';
@@ -632,6 +636,7 @@ function render() {
     if (i.engine) tags.push(`<span class="tag">${esc([i.engine, i.engineModel].filter(Boolean).join(' '))}</span>`);
     if (i.system) tags.push(`<span class="tag">${esc([i.system, i.systemModel].filter(Boolean).join(' '))}</span>`);
     if (i.after) tags.push(`<span class="tag">${esc([i.after, i.afterModel].filter(Boolean).join(' '))}</span>`);
+    if (i.files && i.files.length) tags.push(`<span class="tag">📎 ${i.files.length + 1} 个文件</span>`);
     (i.tags || []).slice(0, 3).forEach(t => tags.push(`<span class="tag">#${esc(t)}</span>`));
     return `<div class="card" data-id="${i.id}">
       <div class="ctop">
@@ -720,6 +725,7 @@ function openDetail(id) {
   const dl = $('#dDownload');
   dl.href = it.fileName ? url + '?dl=1' : '#';
   dl.style.display = it.fileName ? '' : 'none';
+  renderDetailFiles();
   $('#mDetail').hidden = false;
 
   /* 弹窗显示之后再量尺寸，否则拿到的是 0 */
@@ -828,9 +834,28 @@ function setDetailEditUI(editing) {
   $('#dFull').hidden = editing;
   $('#dDownload').hidden = editing;
   $('#dDelete').hidden = editing;
+  // 合并只对首页显示的资料开放（标定、保险盒定义不在首页显示，不能当主条目）
+  $('#dMerge').hidden = editing || !S.cur || isHiddenFromHome(S.cur);
   $('#dSave').hidden = !editing;
   $('#dCancel').hidden = !editing;
 }
+
+/* ---------- 详情里合并进来的文件 ---------- */
+/* 主文件照旧在上面预览；合并进来的文件列在这里，每个都能下载 / 打开（走同一个文件接口） */
+function renderDetailFiles() {
+  const it = S.cur;
+  const box = $('#dFiles');
+  const files = (it && Array.isArray(it.files)) ? it.files : [];
+  if (!files.length) { box.innerHTML = ''; box.style.display = 'none'; return; }
+  box.style.display = '';
+  box.innerHTML = `<div class="mrow"><b>合并的文件</b><span>${files.length} 个文件，共 ${fmtSize(files.reduce((s, f) => s + (Number(f.size) || 0), 0))}（主文件另算）</span></div>` +
+    files.map(f => `<div class="frow"><span class="fname">${esc(f.fileName)}</span><a class="btn ghost" href="/api/file/${esc(f.id)}?dl=1">⬇ 下载</a><button class="btn ghost" type="button" data-view-file="${esc(f.id)}" data-view-name="${esc(f.fileName)}">打开</button></div>`).join('');
+}
+$('#dFiles').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-view-file]');
+  if (!b) return;
+  openViewer({ id: b.dataset.viewFile, fileName: b.dataset.viewName, fileType: '', title: b.dataset.viewName });
+});
 
 $('#dEdit').onclick = () => {
   if (!S.cur) return;
@@ -1327,6 +1352,7 @@ $('#dDelete').onclick = async () => {
     toast('已删除');
     render();
     if (!$('#mCalList').hidden) renderCalList();   // 标定资料窗口开着时同步刷新
+    if (!$('#mFuseList').hidden) renderFuseList(); // 保险盒窗口开着时同步刷新
   } catch (e) { toast(e.message, true); }
 };
 
@@ -2473,6 +2499,115 @@ $('#calList').addEventListener('click', (e) => {
   if (!b) return;
   openDetail(b.dataset.calDetail);
 });
+
+/* ================= 保险盒定义资料 =================
+ * 和标定一样：首页不显示；要看、要管（下载 / 详情 / 删除）就点进这个窗口 */
+function openFuseList() {
+  $('#mFuseList').hidden = false;
+  renderFuseList();
+}
+function renderFuseList() {
+  const q = ($('#fuseListQ').value || '').trim().toLowerCase();
+  const list = S.items.filter(i => i.kind === '保险盒定义').filter(i => {
+    if (!q) return true;
+    return ((i.title || '') + ' ' + (i.fileName || '') + ' ' + (i.brand || '') + ' ' + (i.series || '')).toLowerCase().includes(q);
+  }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  $('#fuseListMeta').textContent = list.length ? `共 ${list.length} 份保险盒定义` : '';
+  $('#fuseList').innerHTML = list.length ? list.map(it => `
+    <div class="coderow">
+      <div class="codekey"><b>${esc(it.brand || '—')}</b><span style="display:block;font-weight:400;color:var(--dim);font-size:11px">${esc(fmtSize(it.size))} · ${esc(fmtDate(it.createdAt))}</span></div>
+      <div>
+        <div style="font-size:13px;word-break:break-all">${esc(it.title || it.fileName)}</div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+          <a class="btn primary" href="/api/file/${esc(it.id)}?dl=1">⬇ 下载</a>
+          <button class="btn" type="button" data-fuse-detail="${esc(it.id)}">详情</button>
+        </div>
+      </div>
+    </div>`).join('') : '<div class="hint" style="padding:26px;text-align:center">还没有保险盒定义的资料<br>上传时资料类型选「保险盒定义」就会收进这里，首页不显示</div>';
+}
+$('#sideFuseList').onclick = () => {
+  openFuseList();
+  if (innerWidth <= 860) $('#sidebar').classList.remove('open');
+};
+$('#fuseListQ').oninput = () => renderFuseList();
+$('#fuseList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fuse-detail]');
+  if (!b) return;
+  openDetail(b.dataset.fuseDetail);
+});
+
+/* ================= 合并资料 =================
+ * 上传完发现几个文件是一份资料：在主条目的详情里点「合并」，勾选要并进来的条目；
+ * 并入后它们从列表里消失，文件本身保留在主条目 files[] 里，主条目大小改成所有文件之和 */
+let MG = { sel: new Set() };
+function openMerge() {
+  if (!S.cur) return;
+  if (!S.key) { toast('合并要密钥，先录入'); openAuth(); return; }
+  if (isHiddenFromHome(S.cur)) { toast('这份资料不在首页显示，不能当合并的主条目', true); return; }
+  MG.sel = new Set();
+  $('#mgTitle').textContent = S.cur.title;
+  $('#mgQ').value = '';
+  $('#mMerge').hidden = false;
+  renderMergeList();
+}
+function renderMergeList() {
+  const q = ($('#mgQ').value || '').trim().toLowerCase();
+  const cands = S.items.filter(i => i.id !== S.cur.id && !isHiddenFromHome(i)).filter(i => {
+    if (!q) return true;
+    return ((i.title || '') + ' ' + (i.fileName || '') + ' ' + (i.kind || '')).toLowerCase().includes(q);
+  }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  $('#mgMeta').textContent = cands.length ? `共 ${cands.length} 条可选（已选 ${MG.sel.size} 条）` : '';
+  $('#mgList').innerHTML = cands.length ? cands.map(it => {
+    const on = MG.sel.has(it.id);
+    return `<div class="coderow mgrow${on ? ' on' : ''}" data-mg="${esc(it.id)}" style="cursor:pointer">
+      <div class="codekey"><b>${on ? '☑' : '☐'} ${esc(it.kind || '—')}</b><span style="display:block;font-weight:400;color:var(--dim);font-size:11px">${esc(fmtSize(it.size))} · ${esc(fmtDate(it.createdAt))}</span></div>
+      <div><div style="font-size:13px;word-break:break-all">${esc(it.title || it.fileName)}</div>
+      <div style="font-size:11px;color:var(--dim);word-break:break-all">${esc(it.fileName || '')}</div></div>
+    </div>`;
+  }).join('') : '<div class="hint" style="padding:26px;text-align:center">没有可选的资料<br>先上传要合并的文件，再来这里勾选</div>';
+  $('#mgDo').disabled = MG.sel.size === 0;
+  $('#mgHint').textContent = MG.sel.size
+    ? `已选 ${MG.sel.size} 条，合并后它们会从列表里消失，文件保留在《${S.cur.title}》里`
+    : '并进来的资料会从列表里消失，文件本身保留在主条目里。';
+}
+$('#mgQ').oninput = () => renderMergeList();
+$('#mgList').addEventListener('click', (e) => {
+  const row = e.target.closest('[data-mg]');
+  if (!row) return;
+  const id = row.dataset.mg;
+  if (MG.sel.has(id)) MG.sel.delete(id); else MG.sel.add(id);
+  renderMergeList();
+});
+$('#dMerge').onclick = () => openMerge();
+$('#mgDo').onclick = async () => {
+  if (!S.cur || !MG.sel.size) return;
+  const from = [...MG.sel];
+  if (!confirm(`确定把选中的 ${from.length} 个资料并入《${S.cur.title}》？并入后它们会从列表里消失，文件还留在主条目里。`)) return;
+  const btn = $('#mgDo');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/items/merge', {
+      method: 'POST',
+      headers: { 'x-admin-key': S.key, 'content-type': 'application/json' },
+      body: JSON.stringify({ into: S.cur.id, from })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 401) { toast('密钥不对', true); openAuth(); return; }
+    if (!r.ok || !d.ok) throw new Error(d.error || '合并失败');
+    const updated = normalizeItem(d.item);
+    const i = S.items.findIndex(x => x.id === updated.id);
+    if (i >= 0) S.items[i] = updated;
+    S.items = S.items.filter(x => !from.includes(x.id));
+    S.cur = updated;
+    $('#mMerge').hidden = true;
+    $('#dTitle').textContent = updated.title;
+    renderDetailMeta();
+    renderDetailFiles();
+    render();   // 被并入的条目没了，侧栏计数和列表要跟着变
+    toast(`已合并 ${d.merged} 个资料`);
+  } catch (e) { toast(e.message, true); }
+  finally { btn.disabled = false; }
+};
 
 
 /* ================= 事件绑定 ================= */

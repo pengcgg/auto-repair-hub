@@ -555,6 +555,56 @@ export default {
         return json({ ok: true, added: adding.length, total: d.items.length + adding.length });
       }
 
+      /* 合并资料：把几个条目并进一个主条目（多文件一份资料）。
+         被并入条目的文件保留在 R2，主条目 files[] 里记着它们的 id / 文件名 / 大小 / key；
+         被并入的条目从索引里去掉（文件本身不删），逐条备份也删掉，否则自愈会把它们补回来。
+         主条目的 size 改成所有文件加起来的大小，容量统计不变 */
+      if (p === '/api/items/merge' && req.method === 'POST') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const body = await req.json().catch(() => ({}));
+        const into = String(body.into || '');
+        const from = Array.isArray(body.from) ? [...new Set(body.from.map(x => String(x)))] : [];
+        if (!into || !from.length || from.includes(into)) return json({ error: '参数不对' }, 400);
+        const res = await withLock(() => mutateIndex(env, idx => {
+          const pi = idx.items.findIndex(x => x.id === into);
+          if (pi < 0) return null;
+          const primary = idx.items[pi];
+          const have = new Set((Array.isArray(primary.files) ? primary.files : []).map(f => f && f.id).filter(Boolean));
+          have.add(into);
+          const extras = [];
+          const mergedIds = [];
+          let addSize = 0;
+          const take = (f) => {
+            if (!f || !f.key || !f.fileName || have.has(f.id)) return false;
+            have.add(f.id);
+            extras.push({ id: f.id, fileName: f.fileName, size: Number(f.size) || 0, key: f.key });
+            addSize += Number(f.size) || 0;
+            return true;
+          };
+          for (const fid of from) {
+            const si = idx.items.findIndex(x => x.id === fid);
+            if (si < 0) continue;
+            const src = idx.items[si];
+            let took = take({ id: src.id, fileName: src.fileName, size: src.size, key: src.key });
+            // 被并入的条目如果本身还带着合并进来的文件，一并带过来（展平，不嵌套）
+            for (const f of (Array.isArray(src.files) ? src.files : [])) took = take(f) || took;
+            if (took) mergedIds.push(fid);
+          }
+          if (!extras.length) return { error: '没有可合并的文件' };
+          primary.files = (Array.isArray(primary.files) ? primary.files : []).concat(extras);
+          primary.size = (Number(primary.size) || 0) + addSize;
+          primary.updatedAt = new Date().toISOString();
+          idx.items = idx.items.filter(x => !mergedIds.includes(x.id));
+          return { primary, mergedIds };
+        }));
+        if (!res) return json({ error: '没找到这条' }, 404);
+        if (res.error) return json({ error: res.error }, 400);
+        await putItemDoc(env, res.primary);
+        for (const id of res.mergedIds) await delItemDoc(env, id);
+        purgeItemsCache(ctx, url);
+        return json({ ok: true, item: res.primary, merged: res.mergedIds.length });
+      }
+
       /* 修改资料信息（只改元信息，不动文件；标题 / 分类 / 标签 / 备注都能改） */
       if (p.startsWith('/api/items/') && req.method === 'PATCH') {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
@@ -596,6 +646,10 @@ export default {
         }));
         if (!res) return json({ error: '没找到这条' }, 404);
         if (res.key) await env.BUCKET.delete(res.key);
+        // 主条目还带着合并进来的文件，一起删掉，不留孤儿
+        for (const f of (Array.isArray(res.files) ? res.files : [])) {
+          if (f && f.key) await env.BUCKET.delete(f.key).catch(() => { });
+        }
         await delItemDoc(env, res.id);
         purgeItemsCache(ctx, url);
         return json({ ok: true });
@@ -606,7 +660,14 @@ export default {
         const id = p.slice('/api/file/'.length);
         const isDl = !!url.searchParams.get('dl');
         const idx = await loadIndex(env);
-        const item = idx.items.find(x => x.id === id);
+        let item = idx.items.find(x => x.id === id);
+        if (!item || !item.key) {
+          // 合并进来的文件：主条目的 files[] 里找（主条目删了它也跟着没了，只找还活着的主条目）
+          for (const it of idx.items) {
+            const f = (Array.isArray(it.files) ? it.files : []).find(f => f && f.id === id && f.key);
+            if (f) { item = { id: f.id, key: f.key, fileName: f.fileName, fileType: '', size: Number(f.size) || 0, updatedAt: it.updatedAt || it.createdAt, createdAt: it.createdAt }; break; }
+          }
+        }
         if (!item || !item.key) return new Response('没找到', { status: 404 });
 
         const ct = item.fileType || 'application/octet-stream';
