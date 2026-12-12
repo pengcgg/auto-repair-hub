@@ -340,7 +340,11 @@
       for (let i = 0; i < list.length; i++) one(list[i], M, depth);
     }
 
-    const ms = blocks.get('*Model_Space') || blkArr.find(b => /model/i.test(b.name || ''));
+    let ms = blocks.get('*Model_Space') || blkArr.find(b => /model/i.test(b.name || ''));
+    /* 有些 DWG 块名损坏（如中文图层名经 dxf2dwg 转换），按实体最多的块兜底 */
+    if (!ms || !ms.entities || !ms.entities.length) {
+      ms = blkArr.slice().sort((a, b) => ((b.entities || []).length) - ((a.entities || []).length))[0];
+    }
     if (ms && ms.entities) walk(ms.entities, ID, 0);
     /* 模型空间之外还有零星实体（图纸空间标注），一并画进来 */
     if (db.entities && db.entities.length) {
