@@ -867,7 +867,7 @@ export default {
           'accept-ranges': 'bytes',
           'cache-control': 'public, max-age=86400',
           // 在线 CAD（cad.pengc.de5.net）跨域读取图纸文件
-          'access-control-allow-origin': 'https://cad.pengc.de5.net',
+          'access-control-allow-origin': /\.pengc\.de5\.net$/.test(new URL(req.headers.get('origin') || 'https://x.invalid').hostname) ? req.headers.get('origin') : 'https://cad.pengc.de5.net',
           'vary': 'Origin'
         });
         base.set('content-disposition', disp(isDl ? 'attachment' : 'inline', item.fileName || 'file'));
@@ -934,7 +934,7 @@ export default {
             if (hit) {
               const h = new Headers(hit.headers);
               h.set('content-disposition', disp(isDl ? 'attachment' : 'inline', item.fileName || 'file'));
-              h.set('access-control-allow-origin', 'https://cad.pengc.de5.net');
+              h.set('access-control-allow-origin', /\.pengc\.de5\.net$/.test(new URL(req.headers.get('origin') || 'https://x.invalid').hostname) ? req.headers.get('origin') : 'https://cad.pengc.de5.net');
               h.set('etag', etag);
               return new Response(hit.body, { status: 200, headers: h });
             }

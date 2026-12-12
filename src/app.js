@@ -756,9 +756,17 @@ function openDetail(id) {
   dl.style.display = it.fileName ? '' : 'none';
   const cadBtn = $('#dCadOpen');
   if (cadBtn) {
-    const isCad = k.k === 'cad';
-    cadBtn.hidden = !isCad;
-    if (isCad) cadBtn.href = 'https://cad.pengc.de5.net/?file=' + encodeURIComponent(location.origin + url) + '&name=' + encodeURIComponent(it.fileName);
+    const ext = (it.fileName || '').split('.').pop().toLowerCase();
+    const app = k.k === 'cad' ? ['cad', '📐 在线 CAD 打开']
+      : k.k === 'pdf' ? ['pdf', '📄 PDF 工具打开']
+      : k.k === 'sheet' ? ['sheet', '📊 表格打开']
+      : k.k === 'word' ? ['doc', '📝 文档打开']
+      : k.k === 'img' ? ['photo', '🖼 修图打开'] : null;
+    cadBtn.hidden = !app;
+    if (app) {
+      cadBtn.textContent = app[1];
+      cadBtn.href = 'https://' + app[0] + '.pengc.de5.net/?file=' + encodeURIComponent(location.origin + url) + '&name=' + encodeURIComponent(it.fileName);
+    }
   }
   renderDetailFiles();
   $('#mDetail').hidden = false;
