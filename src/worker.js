@@ -865,7 +865,10 @@ export default {
         const base = new Headers({
           'content-type': ct,
           'accept-ranges': 'bytes',
-          'cache-control': 'public, max-age=86400'
+          'cache-control': 'public, max-age=86400',
+          // 在线 CAD（cad.pengc.de5.net）跨域读取图纸文件
+          'access-control-allow-origin': 'https://cad.pengc.de5.net',
+          'vary': 'Origin'
         });
         base.set('content-disposition', disp(isDl ? 'attachment' : 'inline', item.fileName || 'file'));
 
@@ -931,6 +934,7 @@ export default {
             if (hit) {
               const h = new Headers(hit.headers);
               h.set('content-disposition', disp(isDl ? 'attachment' : 'inline', item.fileName || 'file'));
+              h.set('access-control-allow-origin', 'https://cad.pengc.de5.net');
               h.set('etag', etag);
               return new Response(hit.body, { status: 200, headers: h });
             }

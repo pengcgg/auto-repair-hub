@@ -754,6 +754,12 @@ function openDetail(id) {
   dl.dataset.pdlName = it.fileName || '';
   dl.dataset.pdlSize = it.size || 0;
   dl.style.display = it.fileName ? '' : 'none';
+  const cadBtn = $('#dCadOpen');
+  if (cadBtn) {
+    const isCad = k.k === 'cad';
+    cadBtn.hidden = !isCad;
+    if (isCad) cadBtn.href = 'https://cad.pengc.de5.net/?file=' + encodeURIComponent(location.origin + url) + '&name=' + encodeURIComponent(it.fileName);
+  }
   renderDetailFiles();
   $('#mDetail').hidden = false;
 
