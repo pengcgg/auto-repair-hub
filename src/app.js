@@ -611,8 +611,8 @@ function render() {
 
   // 手机端应用式首页：没搜索没筛选时显示，一筛选就收起让位给列表
   const _mh = $('#mHome');
+  const plain = !S.showAll && !S.q && S.nav === 'all' && !S.brand && !S.model && !S.engine && !S.engineModel && !S.systemCat && !S.system && !S.systemModel && !S.after && !S.afterModel && !S.kind;
   if (_mh) {
-    const plain = !S.showAll && !S.q && S.nav === 'all' && !S.brand && !S.model && !S.engine && !S.engineModel && !S.systemCat && !S.system && !S.systemModel && !S.after && !S.afterModel && !S.kind;
     _mh.hidden = !plain;
     document.body.classList.toggle('mh-plain', plain);
     $$('#mTabbar [data-mt]').forEach(x => x.classList.toggle('on', plain ? x.dataset.mt === 'home' : false));
@@ -3061,7 +3061,7 @@ $$('#mHome [data-mh]').forEach(b => b.onclick = () => mhGo(b.dataset.mh));
 $$('#mTabbar [data-mt]').forEach(b => b.onclick = () => {
   $$('#mTabbar [data-mt]').forEach(x => x.classList.toggle('on', x === b));
   if (b.dataset.mt !== 'cats') $('#mCats').hidden = true;
-  mhGo(b.dataset.mt === 'home' ? 'all' : b.dataset.mt);
+  mhGo(b.dataset.mt);
 });
 $$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.model = S.engine = S.engineModel = S.systemCat = S.system = S.systemModel = S.after = S.afterModel = S.kind = null; S.openBrand = S.openEngine = S.openSystem = S.openSysModel = S.openAfter = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
 $('#btnMenu').onclick = (e) => { e.stopPropagation(); $('#sidebar').classList.toggle('open'); };
