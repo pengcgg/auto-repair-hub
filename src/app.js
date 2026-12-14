@@ -666,9 +666,9 @@ function render() {
     const showSub = innerWidth <= 860 && !plain && arr.length > 8;
     _ms.hidden = !showSub;
     if (showSub) {
-      const cnt = (key) => { const m = new Map(); arr.forEach(i => { const v = i[key]; if (v) m.set(v, (m.get(v) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12); };
+      const cnt = (key) => { const m = new Map(); arr.forEach(i => { const v = key === '_model' ? modelOf(i.brand, i.series) : i[key]; if (v) m.set(v, (m.get(v) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12); };
       const btns = [];
-      if (!S.model) cnt('series').forEach(([v, n]) => btns.push(`<button type="button" data-ms="model:${esc(v)}">${esc(v)} ${n}</button>`));
+      if (!S.model) cnt('_model').forEach(([v, n]) => btns.push(`<button type="button" data-ms="model:${esc(v)}">${esc(v)} ${n}</button>`));
       if (!S.kind) cnt('kind').forEach(([v, n]) => btns.push(`<button type="button" data-ms="kind:${esc(v)}">${esc(v)} ${n}</button>`));
       _ms.innerHTML = btns.join('');
       _ms.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { const [k, v] = b.dataset.ms.split(/:(.+)/); S[k] = v; render(); window.scrollTo(0, 0); });
