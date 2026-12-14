@@ -612,7 +612,7 @@ function render() {
   // 手机端应用式首页：没搜索没筛选时显示，一筛选就收起让位给列表
   const _mh = $('#mHome');
   if (_mh) {
-    const plain = !S.q && S.nav === 'all' && !S.brand && !S.model && !S.engine && !S.engineModel && !S.systemCat && !S.system && !S.systemModel && !S.after && !S.afterModel && !S.kind;
+    const plain = !S.showAll && !S.q && S.nav === 'all' && !S.brand && !S.model && !S.engine && !S.engineModel && !S.systemCat && !S.system && !S.systemModel && !S.after && !S.afterModel && !S.kind;
     _mh.hidden = !plain;
     document.body.classList.toggle('mh-plain', plain);
     $$('#mTabbar [data-mt]').forEach(x => x.classList.toggle('on', plain ? x.dataset.mt === 'home' : false));
@@ -3007,7 +3007,7 @@ document.addEventListener('keydown', (e) => {
 $('#dFull').onclick = () => openViewer(S.cur);
 /* 手机端宫格 / 底部导航：都走现有的筛选与弹窗，不另开一套逻辑 */
 function mhGo(act) {
-  const clear = () => { S.nav = 'all'; S.q = ''; $('#q').value = ''; S.brand = S.model = S.engine = S.engineModel = S.systemCat = S.system = S.systemModel = S.after = S.afterModel = S.kind = null; };
+  const clear = () => { S.showAll = false; S.nav = 'all'; S.q = ''; $('#q').value = ''; S.brand = S.model = S.engine = S.engineModel = S.systemCat = S.system = S.systemModel = S.after = S.afterModel = S.kind = null; };
   if (act === 'codes') { $('#btnCodes').click(); return; }
   if (act === 'cal') { $('#btnCal').click(); return; }
   if (act === 'fuse') { openFuseList(); return; }
@@ -3015,7 +3015,8 @@ function mhGo(act) {
   if (act === 'cats') { openCats(); return; }
   if (act === 'recent') { clear(); S.nav = 'recent'; render(); window.scrollTo(0, 0); return; }
   clear();
-  if (act.startsWith('kind:')) S.kind = act.slice(5);
+  if (act === 'all') S.showAll = true;
+  else if (act.startsWith('kind:')) S.kind = act.slice(5);
   else if (act.startsWith('brand:')) S.brand = act.slice(6);
   else if (act.startsWith('syscat:')) S.systemCat = act.slice(7);
   else if (act.startsWith('engine:')) S.engine = act.slice(7);
