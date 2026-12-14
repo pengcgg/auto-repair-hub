@@ -683,3 +683,8 @@ html.vlock,html.vlock body{overflow:hidden!important}
   /* 手机主页不显示资料列表，只留宫格/品牌；筛选或搜索后才出列表 */
   body.mh-plain .mainhead, body.mh-plain #grid, body.mh-plain #empty, body.mh-plain .chips{display:none}
 }
+@media(max-width:860px){
+  body.mh-plain{background:#08111d url(/mh-bg.jpg) center top/cover no-repeat fixed}
+  body.mh-plain .mh-card{background:rgba(10,20,34,.72);backdrop-filter:blur(6px)}
+  body.mh-plain .mh-recent{background:rgba(10,20,34,.72)}
+}
