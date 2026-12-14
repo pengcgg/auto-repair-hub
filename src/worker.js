@@ -399,17 +399,19 @@ async function monLog(env, ctx, e) {
     if (e.bad && env.RESEND_KEY && env.ALERT_EMAIL) {
       const mk = '_meta/monitor/alert-' + e.ip + '.txt';
       const last = await env.BUCKET.get(mk).catch(() => null);
-      if (!last) {
-        await env.BUCKET.put(mk, e.t, { httpMetadata: { contentType: 'text/plain' } });
-        await fetch('https://api.resend.com/emails', {
+      const lastT = last ? Date.parse(await last.text().catch(() => '')) : NaN;
+      if (!(lastT > Date.now() - 3600000)) {
+        const bj = new Date(Date.parse(e.t) + 8 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
+        const r = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: { 'authorization': 'Bearer ' + env.RESEND_KEY, 'content-type': 'application/json' },
           body: JSON.stringify({
             from: '汽修资料库监测 <onboarding@resend.dev>', to: [env.ALERT_EMAIL],
             subject: '⚠ 资料库异常访问：' + e.bad,
-            text: '时间：' + e.t + '\nIP：' + e.ip + '\n行为：' + e.bad + '\n路径：' + e.path + '\n设备：' + e.ua + '\n监测页：https://zl.pengc.de5.net/__m9x7'
+            text: '时间：' + bj + '（北京时间）\nIP：' + e.ip + '\n行为：' + e.bad + '\n路径：' + e.path + '\n设备：' + e.ua + '\n监测页：https://zl.pengc.de5.net/__m9x7'
           })
-        }).catch(() => { });
+        }).catch(() => null);
+        if (r && r.ok) await env.BUCKET.put(mk, e.t, { httpMetadata: { contentType: 'text/plain' } });
       }
     }
     const ipKeys = Object.keys(d.ips);
@@ -454,7 +456,7 @@ export default {
 
     try {
       if (p === '/__m9x7') {
-        if (!authed(req, env)) return new Response('Not Found', { status: 404 });
+        if (!authed(req, env)) return new Response(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>监测</title><body style="background:#0a1018;color:#dbe7f3;font-family:system-ui;padding:40px 20px;text-align:center"><h3>🛡 网站监测</h3><input id=k type=password placeholder="管理密钥" style="padding:11px;border-radius:9px;border:1px solid #223141;background:#0d151d;color:#fff;width:220px"><button onclick="fetch('/api/verify',{headers:{'x-admin-key':k.value}}).then(r=>r.ok?location.reload():alert('密钥不对'))" style="padding:11px 18px;border-radius:9px;border:0;background:#2dd4bf;font-weight:600">进入</button>`, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
         return new Response(MONITOR_PAGE, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
       }
       if (p === '/api/monitor') {
