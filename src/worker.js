@@ -424,7 +424,9 @@ const MONITOR_PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport con
 <title>监测</title><style>body{background:#0a1018;color:#dbe7f3;font-family:system-ui;padding:16px}h2{font-size:17px}
 table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1px solid #1c2a38;padding:6px 4px;text-align:left;word-break:break-all}
 .bad{color:#ff8b8b}.card{background:#101a28;border:1px solid #1c2a38;border-radius:12px;padding:14px;margin-bottom:14px}</style>
-<h2>🛡 网站监测（最近 7 天）</h2><div class=card><button id=b2btn style="padding:10px 16px;border-radius:9px;border:0;background:#2dd4bf;font-weight:600">立即备份到 B2</button> <span id=b2st></span></div>
+<h2>🛡 网站监测（最近 7 天）</h2><div class=card><button id=b2btn style="padding:10px 16px;border-radius:9px;border:0;background:#2dd4bf;font-weight:600">立即备份到 B2</button> <span id=b2st></span><p id=b2info style="color:#8fa6ba;font-size:12.5px;margin:10px 0 0">备份内容：全部资料文件 + 缩略图 + 索引清单<br>状态加载中…</p></div>
+<script>fetch('/api/b2-status').then(r=>r.json()).then(d=>{const st=d.state;
+b2info.innerHTML='备份内容：全部资料文件 + 缩略图 + 索引清单<br>'+(!d.varsOk?'⚠ B2 变量未填齐，先去 Cloudflare 后台重填':!st?'尚未备份，点上面按钮开始首次全量':(st.complete?'✅ 已备份完成':'⏳ 备份进行中，还剩 '+(st.remaining??'?')+' 个')+' · 共 '+(st.totalFiles??'?')+' 个文件 · 上次 '+(st.updatedAt?new Date(st.updatedAt).toLocaleString('zh-CN'):'—'))}).catch(()=>{})</script>
 <script>b2btn.onclick=async()=>{b2btn.disabled=true;let n=0;while(true){b2st.textContent='备份中…已跑 '+(++n)+' 批';const r=await fetch('/api/b2-backup',{method:'POST'});const d=await r.json();if(d.error){b2st.textContent='失败：'+d.error;break}b2st.textContent='本批传 '+d.uploadedThisRun+' 个，还剩 '+d.remaining+' 个';if(d.complete){b2st.textContent='✅ 备份完成，共 '+d.totalFiles+' 个文件';break}}b2btn.disabled=false}</script><div id=app>加载中…</div>
 <script>fetch('/api/monitor').then(r=>r.json()).then(d=>{
 let h='';for(const day of d.days){h+='<div class=card><b>'+day.day+'</b> 访问 '+day.total+' · 爬虫 '+day.bots+' · IP '+Object.keys(day.ips).length+' 个';
@@ -604,6 +606,12 @@ export default {
       if (p === '/__m9x7') {
         if (!authed(req, env)) return new Response(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>监测</title><body style="background:#0a1018;color:#dbe7f3;font-family:system-ui;padding:40px 20px;text-align:center"><h3>🛡 网站监测</h3><input id=k type=password placeholder="管理密钥" style="padding:11px;border-radius:9px;border:1px solid #223141;background:#0d151d;color:#fff;width:220px"><button onclick="fetch('/api/verify',{headers:{'x-admin-key':k.value}}).then(r=>r.ok?location.reload():alert('密钥不对'))" style="padding:11px 18px;border-radius:9px;border:0;background:#2dd4bf;font-weight:600">进入</button>`, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
         return new Response(MONITOR_PAGE, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
+      }
+      if (p === '/api/b2-status') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        let st = null;
+        try { const o = await env.BUCKET.get(B2_STATE_KEY); if (o) st = await o.json(); } catch { }
+        return json({ state: st, varsOk: !!(env.B2_KEY_ID && env.B2_APP_KEY && env.B2_BUCKET) });
       }
       if (p === '/api/b2-backup' && req.method === 'POST') {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
