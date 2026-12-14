@@ -567,8 +567,9 @@ async function doB2Backup(env) {
   }
   const up = {};
   let done = 0;
-  for (const item of batch) {
-    if (await b2Upload(env, auth, bucketId, up, item) === 'ok') done++;
+  for (let i = 0; i < batch.length; i += 5) {
+    const rs = await Promise.all(batch.slice(i, i + 5).map(item => b2Upload(env, auth, bucketId, up, item).catch(() => 'err')));
+    done += rs.filter(r => r === 'ok').length;
   }
   const state = {
     at: new Date().toISOString(),

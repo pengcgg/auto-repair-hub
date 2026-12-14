@@ -23,7 +23,7 @@ enabled = true
 
 # 每天 02:00（北京时间）备份一次索引 _meta/index.json 到 _meta/backups/，只留最近 30 份
 [triggers]
-crons = ["0 18 * * *", "*/20 * * * *"]
+crons = ["0 18 * * *", "*/2 * * * *"]
 
 # 官方限速绑定：密钥试错 / 标定查询 / 文件下载
 [[ratelimits]]
