@@ -263,7 +263,7 @@ async function authToken(env) {
 async function counterHit(name, windowSec) {
   try {
     const cache = caches.default;
-    const k = new Request('https://rl.invalid/' + name + '/' + Math.floor(Date.now() / 1000 / windowSec));
+    const k = new Request('https://zl.pengc.de5.net/__rl/' + name + '/' + Math.floor(Date.now() / 1000 / windowSec));
     const hit = await cache.match(k);
     const n = hit ? Number(await hit.text()) + 1 : 1;
     await cache.put(k, new Response(String(n), { headers: { 'cache-control': 'max-age=' + windowSec } }));
