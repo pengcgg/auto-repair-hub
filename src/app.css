@@ -706,3 +706,7 @@ html.vlock,html.vlock body{overflow:hidden!important}
   #mSub[hidden]{display:none}
   #mSub button{flex:0 0 auto;background:#121e2d;border:1px solid #1e3049;color:#cfe2f2;border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer}
 }
+@media(max-width:860px){
+  #mTabbar{background:#0a1018}
+  #mCats{bottom:calc(70px + env(safe-area-inset-bottom))}
+}
