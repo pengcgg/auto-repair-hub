@@ -2995,13 +2995,14 @@ function mhGo(act) {
   if (act === 'cal') { $('#btnCal').click(); return; }
   if (act === 'fuse') { openFuseList(); return; }
   if (act === 'upload') { $('#btnUpload').click(); return; }
-  if (act === 'cats') { $('#sidebar').classList.add('open'); return; }
+  if (act === 'cats') { $('#sidebar').classList.toggle('open'); return; }
   clear();
   if (act.startsWith('kind:')) S.kind = act.slice(5);
   else if (act.startsWith('brand:')) S.brand = act.slice(6);
   else if (act.startsWith('syscat:')) S.systemCat = act.slice(7);
   render(); window.scrollTo(0, 0);
 }
+$('#btnSideClose').onclick = () => $('#sidebar').classList.remove('open');
 $$('#mHome [data-mh]').forEach(b => b.onclick = () => mhGo(b.dataset.mh));
 $$('#mTabbar [data-mt]').forEach(b => b.onclick = () => {
   $$('#mTabbar [data-mt]').forEach(x => x.classList.toggle('on', x === b));
