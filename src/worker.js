@@ -396,6 +396,22 @@ async function monLog(env, ctx, e) {
     rec.n++; if (e.bot) rec.bot++; if (e.bad) rec.bad++; rec.ua = e.ua; rec.last = e.t;
     d.ips[e.ip] = rec;
     if (e.bad && d.events.length < 500) d.events.push(e);
+    if (e.bad && env.RESEND_KEY && env.ALERT_EMAIL) {
+      const mk = '_meta/monitor/alert-' + e.ip + '.txt';
+      const last = await env.BUCKET.get(mk).catch(() => null);
+      if (!last) {
+        await env.BUCKET.put(mk, e.t, { httpMetadata: { contentType: 'text/plain' } });
+        await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: { 'authorization': 'Bearer ' + env.RESEND_KEY, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            from: '汽修资料库监测 <onboarding@resend.dev>', to: [env.ALERT_EMAIL],
+            subject: '⚠ 资料库异常访问：' + e.bad,
+            text: '时间：' + e.t + '\nIP：' + e.ip + '\n行为：' + e.bad + '\n路径：' + e.path + '\n设备：' + e.ua + '\n监测页：https://zl.pengc.de5.net/__m9x7'
+          })
+        }).catch(() => { });
+      }
+    }
     const ipKeys = Object.keys(d.ips);
     if (ipKeys.length > 2000) ipKeys.sort((a, b) => d.ips[a].n - d.ips[b].n).slice(0, 500).forEach(k => delete d.ips[k]);
     await env.BUCKET.put(key, JSON.stringify(d), { httpMetadata: { contentType: 'application/json' } });
