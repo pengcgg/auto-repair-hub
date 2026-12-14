@@ -615,6 +615,7 @@ function render() {
     const plain = !S.q && S.nav === 'all' && !S.brand && !S.model && !S.engine && !S.engineModel && !S.systemCat && !S.system && !S.systemModel && !S.after && !S.afterModel && !S.kind;
     _mh.hidden = !plain;
     document.body.classList.toggle('mh-plain', plain);
+    $$('#mTabbar [data-mt]').forEach(x => x.classList.toggle('on', plain ? x.dataset.mt === 'home' : false));
     if (plain && vis.length) {
       const rec = vis.slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 3);
       $('#mhRecent').textContent = rec.map(i => i.title).join('、');

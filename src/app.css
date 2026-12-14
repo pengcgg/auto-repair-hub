@@ -688,3 +688,10 @@ html.vlock,html.vlock body{overflow:hidden!important}
   body.mh-plain .mh-card{background:rgba(10,20,34,.72);backdrop-filter:blur(6px)}
   body.mh-plain .mh-recent{background:rgba(10,20,34,.72)}
 }
+@media(max-width:860px){
+  .mainhead{align-items:center}
+  .mainhead .sub{display:none}
+  .count{white-space:nowrap}
+  .mc-tile span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  #mTabbar{background:rgba(9,16,26,.97)}
+}
