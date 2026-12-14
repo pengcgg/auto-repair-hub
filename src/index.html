@@ -69,6 +69,35 @@
   </aside>
 
   <main class="main">
+    <!-- 手机端应用式首页（电脑端隐藏）：搜索在顶栏，这里是更新条 + 图标宫格 -->
+    <section id="mHome" hidden>
+      <div class="mh-update"><b>最近更新</b><span id="mhRecent">加载中…</span></div>
+      <div class="mh-banner">
+        <div class="mh-btxt"><b>汽修资料库</b><span id="mhStats">柴油电控 · 电路图 · 故障码</span></div>
+        <div class="mh-bacts">
+          <button type="button" data-mh="codes">查故障码</button>
+          <button type="button" data-mh="cal">康明斯标定</button>
+          <button type="button" data-mh="fuse">保险盒定义</button>
+        </div>
+      </div>
+      <div class="mh-card mh-grid4">
+        <button type="button" data-mh="codes"><i>🔧</i>查故障码</button>
+        <button type="button" data-mh="kind:整车原理图"><i>🗺️</i>电路图</button>
+        <button type="button" data-mh="syscat:后处理 SCR"><i>♻️</i>后处理</button>
+        <button type="button" data-mh="kind:案例笔记"><i>📒</i>案例笔记</button>
+        <button type="button" data-mh="kind:发动机原理图"><i>⚙️</i>发动机图</button>
+        <button type="button" data-mh="fuse"><i>🔌</i>保险盒</button>
+        <button type="button" data-mh="cal"><i>📥</i>标定下载</button>
+        <button type="button" data-mh="all"><i>📚</i>全部资料</button>
+      </div>
+      <div class="mh-card mh-grid5">
+        <button type="button" data-mh="brand:东风柳汽"><i>🚛</i>东风柳汽</button>
+        <button type="button" data-mh="brand:东风商用车"><i>🚚</i>东风商用</button>
+        <button type="button" data-mh="brand:中国重汽"><i>🏗️</i>中国重汽</button>
+        <button type="button" data-mh="brand:庆铃"><i>🛻</i>庆铃</button>
+        <button type="button" data-mh="cats"><i>☰</i>全部分类</button>
+      </div>
+    </section>
     <div class="mainhead">
       <div>
         <h1 id="title">全部资料</h1>
@@ -93,6 +122,13 @@
     </div>
   </main>
 </div>
+
+<nav id="mTabbar">
+  <button type="button" data-mt="home" class="on"><i>🏠</i>首页</button>
+  <button type="button" data-mt="cats"><i>🗂️</i>分类</button>
+  <button type="button" data-mt="codes"><i>🔧</i>故障码</button>
+  <button type="button" data-mt="upload"><i>⬆️</i>上传</button>
+</nav>
 
 <!-- 上传弹窗 -->
 <div class="modal" id="mUpload" hidden>

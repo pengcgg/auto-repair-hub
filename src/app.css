@@ -606,3 +606,30 @@ html.vlock,html.vlock body{overflow:hidden!important}
 
 /* pptx-preview 自带的页码/翻页控件，我们用自己的 */
 .pptstage .pptx-preview-wrapper-pagination{display:none !important}
+
+/* ===== 手机端应用式首页 + 底部导航（电脑端隐藏） ===== */
+#mHome,#mTabbar{display:none}
+@media(max-width:860px){
+  #mHome{display:block;margin:-2px 0 14px}
+  #mHome[hidden]{display:none}
+  .mh-update{display:flex;gap:10px;align-items:center;background:rgba(45,212,191,.08);border:1px solid #1d3a36;border-radius:10px;padding:9px 12px;font-size:12.5px;color:#b9d8d2;margin-bottom:12px;overflow:hidden;white-space:nowrap}
+  .mh-update b{color:#2dd4bf;flex:0 0 auto}
+  .mh-update span{overflow:hidden;text-overflow:ellipsis}
+  .mh-banner{display:flex;gap:12px;align-items:center;justify-content:space-between;background:linear-gradient(120deg,#0f766e,#155e75 60%,#1e3a5f);border-radius:16px;padding:18px 16px;margin-bottom:12px;color:#fff}
+  .mh-btxt b{display:block;font-size:24px;letter-spacing:2px}
+  .mh-btxt span{display:block;font-size:12px;opacity:.85;margin-top:4px}
+  .mh-bacts{display:flex;flex-direction:column;gap:7px;flex:0 0 auto}
+  .mh-bacts button{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:9px;padding:7px 12px;font-size:12.5px;cursor:pointer;text-align:left}
+  .mh-card{background:#101922;border:1px solid #1c2a38;border-radius:16px;padding:16px 8px 12px;margin-bottom:12px;display:grid}
+  .mh-grid4{grid-template-columns:repeat(4,1fr)}
+  .mh-grid5{grid-template-columns:repeat(5,1fr)}
+  .mh-card button{background:none;border:0;color:#dbe7f2;font-size:12.5px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:7px;padding:8px 2px}
+  .mh-card button i{font-style:normal;font-size:24px;width:52px;height:52px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#2563eb,#0ea5e9);border-radius:15px}
+  .mh-grid5 button i{width:46px;height:46px;font-size:21px;background:#16283c;border-radius:50%}
+  #mTabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,15,21,.96);border-top:1px solid #1c2a38;padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
+  #mTabbar[hidden]{display:none}
+  #mTabbar button{flex:1;background:none;border:0;color:#8fa6ba;font-size:11.5px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0}
+  #mTabbar button i{font-style:normal;font-size:20px}
+  #mTabbar button.on{color:#2dd4bf}
+  .main{padding-bottom:96px}
+}

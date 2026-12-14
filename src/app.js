@@ -609,6 +609,17 @@ function render() {
   const total = S.items.reduce((s, i) => s + (i.size || 0), 0);
   $('#statSize').textContent = fmtSize(total);
 
+  // 手机端应用式首页：没搜索没筛选时显示，一筛选就收起让位给列表
+  const _mh = $('#mHome');
+  if (_mh) {
+    const plain = !S.q && S.nav === 'all' && !S.brand && !S.model && !S.engine && !S.engineModel && !S.systemCat && !S.system && !S.systemModel && !S.after && !S.afterModel && !S.kind;
+    _mh.hidden = !plain;
+    if (plain && vis.length) {
+      const rec = vis.slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 3);
+      $('#mhRecent').textContent = rec.map(i => i.title).join('、');
+      $('#mhStats').textContent = vis.length + ' 份资料 · ' + fmtSize(total);
+    }
+  }
   const titles = { all: '全部资料', recent: '最近上传', mine: '我上传的' };
   let t = titles[S.nav] || '资料';
   if (S.kind) t = S.kind;
@@ -2977,6 +2988,25 @@ document.addEventListener('keydown', (e) => {
   }
 });
 $('#dFull').onclick = () => openViewer(S.cur);
+/* 手机端宫格 / 底部导航：都走现有的筛选与弹窗，不另开一套逻辑 */
+function mhGo(act) {
+  const clear = () => { S.nav = 'all'; S.q = ''; $('#q').value = ''; S.brand = S.model = S.engine = S.engineModel = S.systemCat = S.system = S.systemModel = S.after = S.afterModel = S.kind = null; };
+  if (act === 'codes') { $('#btnCodes').click(); return; }
+  if (act === 'cal') { $('#btnCal').click(); return; }
+  if (act === 'fuse') { openFuseList(); return; }
+  if (act === 'upload') { $('#btnUpload').click(); return; }
+  if (act === 'cats') { $('#sidebar').classList.add('open'); return; }
+  clear();
+  if (act.startsWith('kind:')) S.kind = act.slice(5);
+  else if (act.startsWith('brand:')) S.brand = act.slice(6);
+  else if (act.startsWith('syscat:')) S.systemCat = act.slice(7);
+  render(); window.scrollTo(0, 0);
+}
+$$('#mHome [data-mh]').forEach(b => b.onclick = () => mhGo(b.dataset.mh));
+$$('#mTabbar [data-mt]').forEach(b => b.onclick = () => {
+  $$('#mTabbar [data-mt]').forEach(x => x.classList.toggle('on', x === b));
+  mhGo(b.dataset.mt === 'home' ? 'all' : b.dataset.mt);
+});
 $$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.model = S.engine = S.engineModel = S.systemCat = S.system = S.systemModel = S.after = S.afterModel = S.kind = null; S.openBrand = S.openEngine = S.openSystem = S.openSysModel = S.openAfter = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
 $('#btnMenu').onclick = (e) => { e.stopPropagation(); $('#sidebar').classList.toggle('open'); };
 $('.main').addEventListener('click', (e) => { if (innerWidth <= 860 && !e.target.closest('.card')) $('#sidebar').classList.remove('open'); });
