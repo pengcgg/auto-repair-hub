@@ -458,6 +458,16 @@ export default {
         return res;
       }
 
+      /* 外部应用打开用的临时签名（1 小时，仅该文件） */
+      if (p.startsWith('/api/sign/') && req.method === 'GET') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const id = p.slice('/api/sign/'.length);
+        const exp = Math.floor(Date.now() / 1000) + 3600;
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id + '.' + exp + '.' + env.ADMIN_KEY));
+        const sig = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+        return json({ sig, exp });
+      }
+
       /* 校验密钥 */
       if (p === '/api/verify') {
         if (!authed(req, env)) return json({ error: '密钥不对' }, 401);
@@ -891,7 +901,15 @@ export default {
 
       /* 文件读取 / 下载 */
       if (p.startsWith('/api/file/')) {
-        if (!authed(req, env)) return json({ error: '需要密钥才能下载' }, 401);
+        if (!authed(req, env)) {
+          const _id = p.slice('/api/file/'.length), _exp = Number(url.searchParams.get('exp') || 0), _sig = url.searchParams.get('sig') || '';
+          let _ok = false;
+          if (_exp > Date.now() / 1000 && /^[0-9a-f]{64}$/.test(_sig)) {
+            const _buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(_id + '.' + _exp + '.' + env.ADMIN_KEY));
+            _ok = safeEqual(_sig, [...new Uint8Array(_buf)].map(b => b.toString(16).padStart(2, '0')).join(''));
+          }
+          if (!_ok) return json({ error: '需要密钥才能下载' }, 401);
+        }
         if (!rateOk(req, 'file', 300)) return json({ error: '下载太频繁，稍后再试' }, 429);
         const id = p.slice('/api/file/'.length);
         const isDl = !!url.searchParams.get('dl');

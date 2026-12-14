@@ -805,6 +805,9 @@ function openDetail(id) {
     if (app) {
       cadBtn.textContent = app[1];
       cadBtn.href = 'https://' + app[0] + '.pengc.de5.net/?file=' + encodeURIComponent(location.origin + url) + '&name=' + encodeURIComponent(it.fileName);
+      fetch('/api/sign/' + it.id, { headers: { 'x-admin-key': S.key } }).then(r => r.json()).then(d => {
+        if (d.sig) cadBtn.href = 'https://' + app[0] + '.pengc.de5.net/?file=' + encodeURIComponent(location.origin + url + '?sig=' + d.sig + '&exp=' + d.exp) + '&name=' + encodeURIComponent(it.fileName);
+      }).catch(() => {});
     }
   }
   renderDetailFiles();
