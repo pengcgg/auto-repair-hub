@@ -2461,6 +2461,7 @@ document.addEventListener('click', (e) => {
 /* ================= 密钥 ================= */
 function openAuth() { $('#mAuth').hidden = false; $('#authInput').value = S.key; }
 $('#btnAuth').onclick = openAuth;
+if (S.key) fetch('/api/verify', { headers: { 'x-admin-key': S.key } }).catch(() => {});
 $('#btnSaveAuth').onclick = async () => {
   const v = $('#authInput').value.trim();
   if (!v) return;
