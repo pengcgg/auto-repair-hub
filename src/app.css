@@ -717,3 +717,11 @@ html.vlock,html.vlock body{overflow:hidden!important}
   .topbar,.shell{position:relative;z-index:1}
   #mCats{background:rgba(8,15,25,.82);backdrop-filter:blur(4px)}
 }
+@media(max-width:860px){
+  .grid.list .card{flex-wrap:wrap;align-items:flex-start}
+  .grid.list .cbody{flex:1 1 55%;min-width:0}
+  .grid.list .ctitle{word-break:break-word}
+  .grid.list .tags{flex:1 1 100%;order:3;margin-top:2px}
+  .grid.list .tag{max-width:46vw}
+  .grid.list .cfoot{min-width:0}
+}
