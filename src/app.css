@@ -710,3 +710,10 @@ html.vlock,html.vlock body{overflow:hidden!important}
   #mTabbar{background:#0a1018}
   #mCats{bottom:calc(70px + env(safe-area-inset-bottom))}
 }
+@media(max-width:860px){
+  body{background:#08111d url(/mh-bg.jpg) center top/cover no-repeat fixed}
+  body::before{content:'';position:fixed;inset:0;background:rgba(6,12,20,.55);pointer-events:none;z-index:0}
+  body.mh-plain::before{background:rgba(6,12,20,.15)}
+  .topbar,.shell{position:relative;z-index:1}
+  #mCats{background:rgba(8,15,25,.82);backdrop-filter:blur(4px)}
+}
