@@ -647,3 +647,8 @@ html.vlock,html.vlock body{overflow:hidden!important}
   .sidebar{bottom:auto;max-height:calc(100dvh - 56px);height:auto;border-bottom-right-radius:16px}
   #tree{flex:0 1 auto}
 }
+@media(max-width:860px){
+  .sidebar{width:min(232px,68vw);flex-basis:min(232px,68vw);padding:12px 10px 10px}
+  .sidebar .node{font-size:12.5px;padding:6px 8px;gap:6px}
+  .sidebar .node.sub{padding-left:20px;font-size:12px}
+}
