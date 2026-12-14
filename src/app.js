@@ -2995,13 +2995,33 @@ function mhGo(act) {
   if (act === 'cal') { $('#btnCal').click(); return; }
   if (act === 'fuse') { openFuseList(); return; }
   if (act === 'upload') { $('#btnUpload').click(); return; }
-  if (act === 'cats') { $('#sidebar').classList.toggle('open'); return; }
+  if (act === 'cats') { openCats(); return; }
   clear();
   if (act.startsWith('kind:')) S.kind = act.slice(5);
   else if (act.startsWith('brand:')) S.brand = act.slice(6);
   else if (act.startsWith('syscat:')) S.systemCat = act.slice(7);
+  else if (act.startsWith('engine:')) S.engine = act.slice(7);
+  else if (act.startsWith('after:')) S.after = act.slice(6);
   render(); window.scrollTo(0, 0);
 }
+/* 全部分类：单独一页（品牌商标宫格 + 各分类分区），不弹侧栏 */
+const MC_LOGOS = { '东风柳汽': '0.00% 100%', '东风商用车': '33.33% 100%', '中国重汽': '66.67% 100%', '庆铃': '100.00% 100%' };
+function openCats() {
+  const vis = S.items.filter(i => !isHiddenKind(i));
+  const count = (key) => { const m = new Map(); vis.forEach(i => { const v = i[key]; if (v) m.set(v, (m.get(v) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+  const tile = (act, name, n, logo) => `<button type="button" class="mc-tile" data-mc="${esc(act)}">${logo ? `<i class="mhimg" style="background-position:${logo}"></i>` : `<i class="mc-txt">${esc(name.slice(0, 2))}</i>`}<span>${esc(name)}</span><em>${n} 份</em></button>`;
+  const sec = (title, rows) => rows.length ? `<div class="mc-sec"><h3>${title}</h3><div class="mc-grid">${rows.join('')}</div></div>` : '';
+  $('#mcBody').innerHTML =
+    sec('柴油车型 · 品牌', count('brand').map(([v, n]) => tile('brand:' + v, v, n, MC_LOGOS[v]))) +
+    sec('资料类型', count('kind').map(([v, n]) => tile('kind:' + v, v, n))) +
+    sec('电控系统', count('systemCat').map(([v, n]) => tile('syscat:' + v, v, n))) +
+    sec('发动机品牌', count('engine').map(([v, n]) => tile('engine:' + v, v, n))) +
+    sec('后处理供应商', count('after').map(([v, n]) => tile('after:' + v, v, n)));
+  $$('#mcBody [data-mc]').forEach(b => b.onclick = () => { $('#mCats').hidden = true; mhGo(b.dataset.mc); });
+  $('#mCats').hidden = false;
+  $('#mcBody').scrollTop = 0;
+}
+$('#mcBack').onclick = () => { $('#mCats').hidden = true; };
 $('#btnSideClose').onclick = () => $('#sidebar').classList.remove('open');
 /* 底部导航自动隐藏：往下滑藏、往上滑回；侧栏打开时也藏，不挡分类 */
 (function () {
