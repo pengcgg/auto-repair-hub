@@ -424,7 +424,8 @@ const MONITOR_PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport con
 <title>监测</title><style>body{background:#0a1018;color:#dbe7f3;font-family:system-ui;padding:16px}h2{font-size:17px}
 table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1px solid #1c2a38;padding:6px 4px;text-align:left;word-break:break-all}
 .bad{color:#ff8b8b}.card{background:#101a28;border:1px solid #1c2a38;border-radius:12px;padding:14px;margin-bottom:14px}</style>
-<h2>🛡 网站监测（最近 7 天）</h2><div id=app>加载中…</div>
+<h2>🛡 网站监测（最近 7 天）</h2><div class=card><button id=b2btn style="padding:10px 16px;border-radius:9px;border:0;background:#2dd4bf;font-weight:600">立即备份到 B2</button> <span id=b2st></span></div>
+<script>b2btn.onclick=async()=>{b2btn.disabled=true;let n=0;while(true){b2st.textContent='备份中…已跑 '+(++n)+' 批';const r=await fetch('/api/b2-backup',{method:'POST'});const d=await r.json();if(d.error){b2st.textContent='失败：'+d.error;break}b2st.textContent='本批传 '+d.uploadedThisRun+' 个，还剩 '+d.remaining+' 个';if(d.complete){b2st.textContent='✅ 备份完成，共 '+d.totalFiles+' 个文件';break}}b2btn.disabled=false}</script><div id=app>加载中…</div>
 <script>fetch('/api/monitor').then(r=>r.json()).then(d=>{
 let h='';for(const day of d.days){h+='<div class=card><b>'+day.day+'</b> 访问 '+day.total+' · 爬虫 '+day.bots+' · IP '+Object.keys(day.ips).length+' 个';
 const top=Object.entries(day.ips).sort((a,b)=>b[1].n-a[1].n).slice(0,15);
@@ -435,6 +436,150 @@ if(day.events.length){h+='<p class=bad>异常事件 '+day.events.length+' 条（
 for(const e of day.events.slice(-10).reverse())h+='<tr><td>'+e.t.slice(11,19)+'<td>'+e.ip+'<td class=bad>'+e.bad+'<td>'+e.path;
 h+='</table>'}h+='</div>'}
 document.getElementById('app').innerHTML=h||'暂无数据'}).catch(()=>app.textContent='加载失败，先回主站录密钥')</script>`;
+
+/* ---------- Backblaze B2 异地备份（增量、分批） ----------
+ * 变量：B2_KEY_ID / B2_APP_KEY（机密）/ B2_BUCKET（桶名）
+ * 同步范围：files/ thumbs/ _meta/items/ _meta/backups/ _meta/index.json
+ * 按 key+size 对比，只传 B2 缺的或大小变了的；删掉的资料不删 B2（防误删连备份一起没）。
+ * 免费版 Worker 单次子请求上限约 50，所以每批最多 15 个文件 / 300MB，
+ * 靠定时触发（建议每 20 分钟）多批跑完首次全量，之后每批基本无事可做。
+ * 状态写回 R2 _meta/b2-backup-state.json，监测/手动查询都能看进度。 */
+const B2_PREFIXES = ['files/', 'thumbs/', '_meta/items/', '_meta/backups/'];
+const B2_STATE_KEY = '_meta/b2-backup-state.json';
+const B2_MAX_FILES = 15;
+const B2_MAX_BYTES = 300 * 1024 * 1024;
+
+async function b2Authorize(env) {
+  const basic = btoa(env.B2_KEY_ID + ':' + env.B2_APP_KEY);
+  const r = await fetch('https://api.backblazeb2.com/b2api/v3/b2_authorize_account', {
+    headers: { authorization: 'Basic ' + basic }
+  });
+  if (!r.ok) throw new Error('B2 授权失败 HTTP ' + r.status);
+  const d = await r.json();
+  const api = (d.apiInfo && d.apiInfo.storageApi) || d;   // v3 / v2 两种返回形状都认
+  return {
+    apiUrl: api.apiUrl,
+    token: d.authorizationToken,
+    allowedBucketId: (api.allowed && api.allowed.bucketId) || null
+  };
+}
+
+async function b2BucketId(env, auth) {
+  if (auth.allowedBucketId) return auth.allowedBucketId;   // 密钥限定了桶时直接用
+  const r = await fetch(auth.apiUrl + '/b2api/v3/b2_list_buckets', {
+    method: 'POST',
+    headers: { authorization: auth.token, 'content-type': 'application/json' },
+    body: JSON.stringify({ bucketName: env.B2_BUCKET })
+  });
+  if (!r.ok) throw new Error('B2 查桶失败 HTTP ' + r.status);
+  const d = await r.json();
+  const b = (d.buckets || []).find(x => x.bucketName === env.B2_BUCKET);
+  if (!b) throw new Error('B2 里没有桶 ' + env.B2_BUCKET);
+  return b.bucketId;
+}
+
+async function b2ListAll(auth, bucketId) {
+  const map = new Map();
+  let startFileName;
+  for (let i = 0; i < 20; i++) {
+    const r = await fetch(auth.apiUrl + '/b2api/v3/b2_list_file_names', {
+      method: 'POST',
+      headers: { authorization: auth.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ bucketId, maxFileCount: 1000, startFileName })
+    });
+    if (!r.ok) throw new Error('B2 列文件失败 HTTP ' + r.status);
+    const d = await r.json();
+    for (const f of d.files || []) map.set(f.fileName, f.contentLength);
+    if (!d.nextFileName) break;
+    startFileName = d.nextFileName;
+  }
+  return map;
+}
+
+async function r2ListAll(env) {
+  const out = [];
+  for (const prefix of B2_PREFIXES) {
+    let cursor;
+    for (let i = 0; i < 20; i++) {
+      const r = await env.BUCKET.list({ prefix, cursor, limit: 1000 });
+      for (const o of r.objects) out.push({ key: o.key, size: o.size });
+      if (r.truncated && r.cursor) cursor = r.cursor; else break;
+    }
+  }
+  const idx = await env.BUCKET.head(INDEX_KEY).catch(() => null);
+  if (idx) out.push({ key: INDEX_KEY, size: idx.size });
+  return out;
+}
+
+async function b2Upload(env, auth, bucketId, up, item) {
+  // up = { uploadUrl, authorizationToken }，可复用，失败（5xx）时换新的重试一次
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!up.uploadUrl) {
+      const r = await fetch(auth.apiUrl + '/b2api/v3/b2_get_upload_url', {
+        method: 'POST',
+        headers: { authorization: auth.token, 'content-type': 'application/json' },
+        body: JSON.stringify({ bucketId })
+      });
+      if (!r.ok) throw new Error('B2 取上传地址失败 HTTP ' + r.status);
+      const d = await r.json();
+      up.uploadUrl = d.uploadUrl; up.authorizationToken = d.authorizationToken;
+    }
+    const obj = await env.BUCKET.get(item.key);
+    if (!obj) return 'missing';
+    const name = item.key.split('/').map(encodeURIComponent).join('/');
+    const r = await fetch(up.uploadUrl, {
+      method: 'POST',
+      headers: {
+        authorization: up.authorizationToken,
+        'x-bz-file-name': name,
+        'content-type': (obj.httpMetadata && obj.httpMetadata.contentType) || 'b2/x-auto',
+        'content-length': String(item.size),
+        'x-bz-content-sha1': 'do_not_verify'   // 大文件算 SHA1 要整份读进内存，改靠大小对比+事后清单核对
+      },
+      body: obj.body
+    });
+    if (r.ok) { await r.text().catch(() => ''); return 'ok'; }
+    await r.text().catch(() => '');
+    up.uploadUrl = null;   // 上传地址失效/服务端错误，换一个再试
+    if (r.status < 500 && r.status !== 408 && r.status !== 429) throw new Error('B2 上传 ' + item.key + ' 失败 HTTP ' + r.status);
+  }
+  throw new Error('B2 上传 ' + item.key + ' 重试后仍失败');
+}
+
+async function doB2Backup(env) {
+  if (!env.B2_KEY_ID || !env.B2_APP_KEY || !env.B2_BUCKET) {
+    return { ok: false, error: 'B2 变量未填齐（B2_KEY_ID/B2_APP_KEY/B2_BUCKET）' };
+  }
+  const auth = await b2Authorize(env);
+  const bucketId = await b2BucketId(env, auth);
+  const [remote, local] = await Promise.all([b2ListAll(auth, bucketId), r2ListAll(env)]);
+  const todo = local.filter(o => remote.get(o.key) !== o.size)
+    .sort((a, b) => a.size - b.size);   // 小文件先传，进度涨得快；大文件靠后面的批次
+  const batch = [];
+  let bytes = 0;
+  for (const o of todo) {
+    if (batch.length >= B2_MAX_FILES) break;
+    if (batch.length && bytes + o.size > B2_MAX_BYTES) continue;
+    batch.push(o); bytes += o.size;
+  }
+  const up = {};
+  let done = 0;
+  for (const item of batch) {
+    if (await b2Upload(env, auth, bucketId, up, item) === 'ok') done++;
+  }
+  const state = {
+    at: new Date().toISOString(),
+    bucket: env.B2_BUCKET,
+    localFiles: local.length,
+    localBytes: local.reduce((s, o) => s + o.size, 0),
+    uploadedThisRun: done,
+    uploadedBytesThisRun: bytes,
+    remaining: todo.length - done,
+    complete: todo.length - done === 0
+  };
+  await env.BUCKET.put(B2_STATE_KEY, JSON.stringify(state), { httpMetadata: { contentType: 'application/json' } });
+  return { ok: true, ...state };
+}
 
 /* ---------- 主逻辑 ---------- */
 export default {
@@ -458,6 +603,10 @@ export default {
       if (p === '/__m9x7') {
         if (!authed(req, env)) return new Response(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>监测</title><body style="background:#0a1018;color:#dbe7f3;font-family:system-ui;padding:40px 20px;text-align:center"><h3>🛡 网站监测</h3><input id=k type=password placeholder="管理密钥" style="padding:11px;border-radius:9px;border:1px solid #223141;background:#0d151d;color:#fff;width:220px"><button onclick="fetch('/api/verify',{headers:{'x-admin-key':k.value}}).then(r=>r.ok?location.reload():alert('密钥不对'))" style="padding:11px 18px;border-radius:9px;border:0;background:#2dd4bf;font-weight:600">进入</button>`, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
         return new Response(MONITOR_PAGE, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
+      }
+      if (p === '/api/b2-backup' && req.method === 'POST') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        try { return json(await doB2Backup(env)); } catch (e) { return json({ error: String(e.message || e) }, 502); }
       }
       if (p === '/api/monitor') {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
@@ -1090,6 +1239,7 @@ export default {
 
   /* 定时触发：每天备份一次索引（wrangler.toml [triggers] 里配时间） */
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(doBackup(env).catch(() => { }));
+    if (event.cron === '0 18 * * *') ctx.waitUntil(doBackup(env).catch(() => { }));
+    else ctx.waitUntil(doB2Backup(env).catch(() => { }));
   }
 };
