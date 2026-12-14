@@ -3006,7 +3006,7 @@ function mhGo(act) {
   render(); window.scrollTo(0, 0);
 }
 /* 全部分类：单独一页（品牌商标宫格 + 各分类分区），不弹侧栏 */
-const MC_LOGOS = { '东风柳汽': '0.00% 60%', '东风商用车': '33.33% 60%', '中国重汽': '66.67% 60%', '庆铃': '100.00% 60%', '东风股份': '0.00% 80%', '江淮JAC': '33.33% 80%', '福田戴姆勒': '66.67% 80%', '江铃JMC': '100.00% 80%', '一汽解放': '0.00% 100%', '陕汽': '33.33% 100%' };
+const MC_LOGOS = { '东风柳汽': '0.00% 25.00%', '东风商用车': '33.33% 25.00%', '中国重汽': '66.67% 25.00%', '庆铃': '100.00% 25.00%', '东风股份': '0.00% 33.33%', '江淮JAC': '33.33% 33.33%', '福田戴姆勒': '66.67% 33.33%', '江铃JMC': '100.00% 33.33%', '一汽解放': '0.00% 41.67%', '陕汽': '33.33% 41.67%', '整车原理图': '0.00% 50.00%', '驾驶室原理图': '33.33% 50.00%', '案例笔记': '66.67% 50.00%', '底盘原理图': '100.00% 50.00%', '发动机原理图': '0.00% 58.33%', 'SCR原理图': '33.33% 58.33%', 'SCR 原理图': '33.33% 58.33%', '发动机 ECU': '66.67% 58.33%', '车身 BCM': '100.00% 58.33%', '其他': '0.00% 66.67%', '仪表 / 防盗': '33.33% 66.67%', '空调 HVAC': '66.67% 66.67%', '网关 / CAN': '100.00% 66.67%', '变速箱 TCU': '0.00% 75.00%', 'ABS / ESP': '33.33% 75.00%', 'ADAS 驾驶辅助': '66.67% 75.00%', '后处理 SCR': '33.33% 58.33%', '康明斯': '100.00% 75.00%', '玉柴': '0.00% 83.33%', '潍柴': '33.33% 83.33%', '重汽曼': '66.67% 83.33%', '东风': '100.00% 83.33%', '五十铃': '100.00% 25.00%', '博世': '0.00% 91.67%', '玉柴三立': '33.33% 91.67%', '康明斯 ACM': '66.67% 91.67%' };
 function openCats() {
   const vis = S.items.filter(i => !isHiddenFromHome(i));
   const count = (key) => { const m = new Map(); vis.forEach(i => { const v = i[key]; if (v) m.set(v, (m.get(v) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
@@ -3014,10 +3014,10 @@ function openCats() {
   const sec = (title, rows) => rows.length ? `<div class="mc-sec"><h3>${title}</h3><div class="mc-grid">${rows.join('')}</div></div>` : '';
   $('#mcBody').innerHTML =
     sec('柴油车型 · 品牌', count('brand').map(([v, n]) => tile('brand:' + v, v, n, MC_LOGOS[v]))) +
-    sec('资料类型', count('kind').map(([v, n]) => tile('kind:' + v, v, n))) +
-    sec('电控系统', count('systemCat').map(([v, n]) => tile('syscat:' + v, v, n))) +
-    sec('发动机品牌', count('engine').map(([v, n]) => tile('engine:' + v, v, n))) +
-    sec('后处理供应商', count('after').map(([v, n]) => tile('after:' + v, v, n)));
+    sec('资料类型', count('kind').map(([v, n]) => tile('kind:' + v, v, n, MC_LOGOS[v]))) +
+    sec('电控系统', count('systemCat').map(([v, n]) => tile('syscat:' + v, v, n, MC_LOGOS[v]))) +
+    sec('发动机品牌', count('engine').map(([v, n]) => tile('engine:' + v, v, n, MC_LOGOS[v]))) +
+    sec('后处理供应商', count('after').map(([v, n]) => tile('after:' + v, v, n, MC_LOGOS[v])));
   $$('#mcBody [data-mc]').forEach(b => b.onclick = () => { $('#mCats').hidden = true; mhGo(b.dataset.mc); });
   $('#mCats').hidden = false;
   $('#mcBody').scrollTop = 0;
