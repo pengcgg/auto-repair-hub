@@ -143,7 +143,7 @@ const S = {
   openBrand: null, openEngine: null, openSystem: null, openSysModel: null, openAfter: null,
   grpOpen: {},   // 侧栏分组手动展开/收起状态（默认都收起）
   q: '',
-  view: localStorage.getItem('rh_view') || 'grid',
+  view: localStorage.getItem('rh_view') || (innerWidth <= 860 ? 'list' : 'grid'),
   key: localStorage.getItem('rh_key') || '',
   files: [],
   cur: null,
@@ -660,6 +660,21 @@ function render() {
     render();
   });
 
+  // 手机列表二级筛选：当前结果里按车型/类型再筛
+  const _ms = $('#mSub');
+  if (_ms) {
+    const showSub = innerWidth <= 860 && !plain && arr.length > 8;
+    _ms.hidden = !showSub;
+    if (showSub) {
+      const cnt = (key) => { const m = new Map(); arr.forEach(i => { const v = i[key]; if (v) m.set(v, (m.get(v) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12); };
+      const btns = [];
+      if (!S.model) cnt('series').forEach(([v, n]) => btns.push(`<button type="button" data-ms="model:${esc(v)}">${esc(v)} ${n}</button>`));
+      if (!S.kind) cnt('kind').forEach(([v, n]) => btns.push(`<button type="button" data-ms="kind:${esc(v)}">${esc(v)} ${n}</button>`));
+      _ms.innerHTML = btns.join('');
+      _ms.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { const [k, v] = b.dataset.ms.split(/:(.+)/); S[k] = v; render(); window.scrollTo(0, 0); });
+    }
+  }
+  document.body.classList.toggle('no-key', !S.key);
   // 卡片
   const grid = $('#grid');
   grid.className = 'grid' + (S.view === 'list' ? ' list' : '');
@@ -2998,6 +3013,7 @@ function mhGo(act) {
   if (act === 'fuse') { openFuseList(); return; }
   if (act === 'upload') { $('#btnUpload').click(); return; }
   if (act === 'cats') { openCats(); return; }
+  if (act === 'recent') { clear(); S.nav = 'recent'; render(); window.scrollTo(0, 0); return; }
   clear();
   if (act.startsWith('kind:')) S.kind = act.slice(5);
   else if (act.startsWith('brand:')) S.brand = act.slice(6);
@@ -3039,6 +3055,7 @@ $('#btnSideClose').onclick = () => $('#sidebar').classList.remove('open');
     bar.classList.toggle('hide', $('#sidebar').classList.contains('open'));
   }).observe($('#sidebar'), { attributes: true, attributeFilter: ['class'] });
 })();
+$('#mhUpdate').onclick = () => mhGo('recent');
 $$('#mHome [data-mh]').forEach(b => b.onclick = () => mhGo(b.dataset.mh));
 $$('#mTabbar [data-mt]').forEach(b => b.onclick = () => {
   $$('#mTabbar [data-mt]').forEach(x => x.classList.toggle('on', x === b));

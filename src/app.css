@@ -695,3 +695,14 @@ html.vlock,html.vlock body{overflow:hidden!important}
   .mc-tile span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   #mTabbar{background:rgba(9,16,26,.97)}
 }
+@media(max-width:860px){
+  .mh-bacts{display:none}
+  .mh-update{cursor:pointer}
+  .mh-update::after{content:'›';margin-left:auto;color:#5eead4;font-size:16px}
+  #btnMenu{display:none}
+  #mCats{bottom:calc(58px + env(safe-area-inset-bottom))}
+  body.no-key #dEdit, body.no-key #dMerge, body.no-key #dDelete{display:none}
+  #mSub{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+  #mSub[hidden]{display:none}
+  #mSub button{flex:0 0 auto;background:#121e2d;border:1px solid #1e3049;color:#cfe2f2;border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer}
+}

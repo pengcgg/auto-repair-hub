@@ -71,7 +71,7 @@
   <main class="main">
     <!-- 手机端应用式首页（电脑端隐藏）：搜索在顶栏，这里是更新条 + 图标宫格 -->
     <section id="mHome" hidden>
-      <div class="mh-update"><b>最近更新</b><span id="mhRecent">加载中…</span></div>
+      <div class="mh-update" id="mhUpdate" role="button"><b>最近更新</b><span id="mhRecent">加载中…</span></div>
       <div class="mh-banner">
         <div class="mh-btxt"><b>汽修资料库</b><span id="mhStats">柴油电控 · 电路图 · 故障码</span></div>
         <div class="mh-bacts">
@@ -113,6 +113,7 @@
     </div>
 
     <div class="chips" id="chips"></div>
+    <div id="mSub" hidden></div>
     <div class="grid" id="grid"></div>
     <div class="empty" id="empty" hidden>
       <div class="emptyicon">🗂</div>
