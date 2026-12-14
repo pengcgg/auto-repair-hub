@@ -734,3 +734,16 @@ html.vlock,html.vlock body{overflow:hidden!important}
   .modalbody{overflow-x:hidden}
   .codelist{overflow-x:hidden}
 }
+@media(max-width:860px){
+  .mh-banner{position:relative;overflow:hidden;text-align:center;padding:26px 16px 22px;background:linear-gradient(120deg,rgba(13,84,88,.88),rgba(10,42,78,.88) 55%,rgba(13,84,88,.88));background-size:200% 100%;animation:mhFlow 7s ease-in-out infinite}
+  @keyframes mhFlow{0%,100%{background-position:0% 0}50%{background-position:100% 0}}
+  .mh-btxt{align-items:center;gap:7px;position:relative;z-index:1}
+  .mh-btxt b{font-size:34px;letter-spacing:6px;text-indent:6px;background:linear-gradient(90deg,#fff,#7ff3e2,#fff);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:mhShine 3.6s linear infinite}
+  @keyframes mhShine{to{background-position:-200% 0}}
+  .mh-btxt em{font-style:normal;font-size:13px;color:#bfe9e4;letter-spacing:2px}
+  .mh-btxt span{font-size:12.5px;color:#8fd8d2;background:rgba(4,24,32,.45);border:1px solid rgba(94,234,212,.35);border-radius:999px;padding:3px 14px}
+  .mh-gear{position:absolute;right:-18px;top:-24px;font-size:104px;color:rgba(255,255,255,.09);animation:mhSpin 16s linear infinite;pointer-events:none}
+  @keyframes mhSpin{to{transform:rotate(360deg)}}
+  .mh-scan{position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,#2dd4bf,transparent);background-size:45% 100%;background-repeat:no-repeat;animation:mhScan 2.8s ease-in-out infinite}
+  @keyframes mhScan{0%{background-position:-45% 0}100%{background-position:145% 0}}
+}
