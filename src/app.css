@@ -725,3 +725,7 @@ html.vlock,html.vlock body{overflow:hidden!important}
   .grid.list .tag{max-width:46vw}
   .grid.list .cfoot{min-width:0}
 }
+@media(max-width:860px){
+  .grid.list .ctop{flex:1 1 55%;min-width:0}
+  .grid.list .ctop>div{min-width:0}
+}
