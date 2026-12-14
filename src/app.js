@@ -3009,7 +3009,7 @@ $$('#mTabbar [data-mt]').forEach(b => b.onclick = () => {
 });
 $$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.model = S.engine = S.engineModel = S.systemCat = S.system = S.systemModel = S.after = S.afterModel = S.kind = null; S.openBrand = S.openEngine = S.openSystem = S.openSysModel = S.openAfter = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
 $('#btnMenu').onclick = (e) => { e.stopPropagation(); $('#sidebar').classList.toggle('open'); };
-$('.main').addEventListener('click', (e) => { if (innerWidth <= 860 && !e.target.closest('.card')) $('#sidebar').classList.remove('open'); });
+$('.main').addEventListener('click', (e) => { if (innerWidth <= 860 && !e.target.closest('.card') && !e.target.closest('#mHome')) $('#sidebar').classList.remove('open'); });
 $$('[data-view]').forEach(b => b.onclick = () => {
   $$('[data-view]').forEach(x => x.classList.remove('on'));
   b.classList.add('on'); S.view = b.dataset.view; localStorage.setItem('rh_view', S.view); render();
