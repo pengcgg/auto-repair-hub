@@ -260,23 +260,12 @@ async function authToken(env) {
   return env._authTok;
 }
 /* 限速与防爆破（单实例内存计数，挡脚本批量刷/试密钥） */
-async function counterHit(name, windowSec) {
+async function rateOk(req, env, binding) {
   try {
-    const cache = caches.default;
-    const k = new Request('https://zl.pengc.de5.net/__rl/' + name + '/' + Math.floor(Date.now() / 1000 / windowSec));
-    const hit = await cache.match(k);
-    const n = hit ? Number(await hit.text()) + 1 : 1;
-    await cache.put(k, new Response(String(n), { headers: { 'cache-control': 'max-age=' + windowSec } }));
-    return n;
-  } catch { return 1; }
-}
-async function rateOk(req, bucket, limit) {
-  const ip = req.headers.get('cf-connecting-ip') || 'x';
-  return await counterHit(bucket + '/' + ip, 60) <= limit;
-}
-async function authFail(req) {
-  const ip = req.headers.get('cf-connecting-ip') || 'x';
-  return await counterHit('fail/' + ip, 600) >= 8;
+    const ip = req.headers.get('cf-connecting-ip') || 'x';
+    const { success } = await env[binding].limit({ key: ip });
+    return success;
+  } catch { return true; }
 }
 
 /* ---------- 工具 ---------- */
@@ -401,7 +390,7 @@ export default {
     if (env.ADMIN_KEY) await authToken(env);
     const _k = req.headers.get('x-admin-key');
     if (_k && !safeEqual(_k, env.ADMIN_KEY || '')) {
-      if (await authFail(req)) return json({ error: '密钥试错太多，10 分钟后再试' }, 429);
+      if (!await rateOk(req, env, 'RL_AUTH')) return json({ error: '密钥试错太多，稍后再试' }, 429);
     }
 
     try {
@@ -481,7 +470,7 @@ export default {
        * 下载地址由前端用 filePath + '/' + fileName 拼：/api/intelect/download?path=<编码后的完整路径>
        */
       if (p === '/api/cal/search' && req.method === 'GET') {
-        if (!await rateOk(req, 'cal', 20)) return json({ error: '查询太频繁，稍后再试' }, 429);
+        if (!await rateOk(req, env, 'RL_CAL')) return json({ error: '查询太频繁，稍后再试' }, 429);
         const code = (url.searchParams.get('ecmCode') || '').trim().toUpperCase();
         if (!/^[A-Z0-9][A-Z0-9._-]{0,29}$/.test(code)) return json({ error: '标定号不对，只认字母数字，如 IU10015' }, 400);
         let up;
@@ -864,7 +853,7 @@ export default {
 
       if (p.startsWith('/api/thumb/') && (req.method === 'GET' || req.method === 'HEAD')) {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
-        if (!await rateOk(req, 'file', 300)) return json({ error: '太频繁' }, 429);
+        if (!await rateOk(req, env, 'RL_FILE')) return json({ error: '太频繁' }, 429);
         const id = p.slice('/api/thumb/'.length);
         if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) return new Response('没找到', { status: 404 });
         // 缩略图也走边缘缓存：第一次看后留在近处机房，换设备看也秒开
@@ -908,7 +897,7 @@ export default {
           }
           if (!_ok) return json({ error: '需要密钥才能下载' }, 401);
         }
-        if (!await rateOk(req, 'file', 300)) return json({ error: '下载太频繁，稍后再试' }, 429);
+        if (!await rateOk(req, env, 'RL_FILE')) return json({ error: '下载太频繁，稍后再试' }, 429);
         const id = p.slice('/api/file/'.length);
         const isDl = !!url.searchParams.get('dl');
         const idx = await loadIndex(env);

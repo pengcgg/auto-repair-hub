@@ -23,3 +23,19 @@ enabled = true
 # 每天 02:00（北京时间）备份一次索引 _meta/index.json 到 _meta/backups/，只留最近 30 份
 [triggers]
 crons = ["0 18 * * *"]
+
+# 官方限速绑定：密钥试错 / 标定查询 / 文件下载
+[[ratelimits]]
+name = "RL_AUTH"
+namespace_id = "1001"
+simple = { limit = 8, period = 60 }
+
+[[ratelimits]]
+name = "RL_CAL"
+namespace_id = "1002"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "RL_FILE"
+namespace_id = "1003"
+simple = { limit = 300, period = 60 }
