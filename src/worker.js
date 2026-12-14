@@ -382,6 +382,42 @@ function sliceStream(body, start, length) {
   });
 }
 
+/* ---------- 隐藏监测：访问/IP/爬虫/异常，存 R2 按天汇总 ---------- */
+const BOT_RE = /bot|crawler|spider|scrapy|python|curl|wget|headless|phantom|zgrab|masscan|nmap|sqlmap/i;
+async function monLog(env, ctx, e) {
+  const day = new Date().toISOString().slice(0, 10);
+  const key = '_meta/monitor/' + day + '.json';
+  const job = (async () => {
+    let d = { day, total: 0, bots: 0, ips: {}, events: [] };
+    try { const o = await env.BUCKET.get(key); if (o) d = await o.json(); } catch { }
+    d.total++;
+    if (e.bot) d.bots++;
+    const rec = d.ips[e.ip] || { n: 0, bot: 0, bad: 0, ua: e.ua, last: '' };
+    rec.n++; if (e.bot) rec.bot++; if (e.bad) rec.bad++; rec.ua = e.ua; rec.last = e.t;
+    d.ips[e.ip] = rec;
+    if (e.bad && d.events.length < 500) d.events.push(e);
+    const ipKeys = Object.keys(d.ips);
+    if (ipKeys.length > 2000) ipKeys.sort((a, b) => d.ips[a].n - d.ips[b].n).slice(0, 500).forEach(k => delete d.ips[k]);
+    await env.BUCKET.put(key, JSON.stringify(d), { httpMetadata: { contentType: 'application/json' } });
+  })().catch(() => { });
+  if (ctx && ctx.waitUntil) ctx.waitUntil(job);
+}
+const MONITOR_PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>监测</title><style>body{background:#0a1018;color:#dbe7f3;font-family:system-ui;padding:16px}h2{font-size:17px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1px solid #1c2a38;padding:6px 4px;text-align:left;word-break:break-all}
+.bad{color:#ff8b8b}.card{background:#101a28;border:1px solid #1c2a38;border-radius:12px;padding:14px;margin-bottom:14px}</style>
+<h2>🛡 网站监测（最近 7 天）</h2><div id=app>加载中…</div>
+<script>fetch('/api/monitor').then(r=>r.json()).then(d=>{
+let h='';for(const day of d.days){h+='<div class=card><b>'+day.day+'</b> 访问 '+day.total+' · 爬虫 '+day.bots+' · IP '+Object.keys(day.ips).length+' 个';
+const top=Object.entries(day.ips).sort((a,b)=>b[1].n-a[1].n).slice(0,15);
+h+='<table><tr><th>IP<th>次数<th>爬虫<th>异常<th>最近<th>设备';
+for(const[ip,r]of top)h+='<tr><td>'+ip+'<td>'+r.n+'<td>'+r.bot+'<td class=bad>'+r.bad+'<td>'+(r.last||'').slice(11,19)+'<td>'+String(r.ua||'').slice(0,60);
+h+='</table>';
+if(day.events.length){h+='<p class=bad>异常事件 '+day.events.length+' 条（最近 10）</p><table>';
+for(const e of day.events.slice(-10).reverse())h+='<tr><td>'+e.t.slice(11,19)+'<td>'+e.ip+'<td class=bad>'+e.bad+'<td>'+e.path;
+h+='</table>'}h+='</div>'}
+document.getElementById('app').innerHTML=h||'暂无数据'}).catch(()=>app.textContent='加载失败，先回主站录密钥')</script>`;
+
 /* ---------- 主逻辑 ---------- */
 export default {
   async fetch(req, env, ctx) {
@@ -393,7 +429,27 @@ export default {
       if (!await rateOk(req, env, 'RL_AUTH')) return json({ error: '密钥试错太多，稍后再试' }, 429);
     }
 
+    const _ua = req.headers.get('user-agent') || '';
+    const _bad = (_k && !safeEqual(_k, env.ADMIN_KEY || '')) ? '试错密钥'
+      : (p.startsWith('/api/file/') && !authed(req, env)) ? '无密钥下载' : '';
+    if (p === '/' || p.startsWith('/api/')) {
+      monLog(env, ctx, { t: new Date().toISOString(), ip: req.headers.get('cf-connecting-ip') || '?', ua: _ua.slice(0, 120), bot: BOT_RE.test(_ua), path: p, bad: _bad });
+    }
+
     try {
+      if (p === '/__m9x7') {
+        if (!authed(req, env)) return new Response('Not Found', { status: 404 });
+        return new Response(MONITOR_PAGE, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
+      }
+      if (p === '/api/monitor') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        const days = [];
+        for (let i = 0; i < 7; i++) {
+          const day = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+          try { const o = await env.BUCKET.get('_meta/monitor/' + day + '.json'); if (o) days.push(await o.json()); } catch { }
+        }
+        return json({ days });
+      }
       if (p === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'content-type': 'text/plain' } });
       /* 静态页：60 秒短缓存 + etag。重复进站 60 秒内不用重新拉 160KB；
          60 秒后只发一次带 etag 的校验，没变就回 304（几乎零流量），部署后 etag
