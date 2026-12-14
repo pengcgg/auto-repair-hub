@@ -642,3 +642,8 @@ html.vlock,html.vlock body{overflow:hidden!important}
   #mTabbar{transition:transform .25s ease}
   #mTabbar.hide{transform:translateY(110%)}
 }
+@media(max-width:860px){
+  /* 侧栏高度跟着内容走：内容少就短，展开分类变长时自动长高，最多到屏幕底、内部滚动 */
+  .sidebar{bottom:auto;max-height:calc(100dvh - 56px);height:auto;border-bottom-right-radius:16px}
+  #tree{flex:0 1 auto}
+}
