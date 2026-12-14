@@ -3003,6 +3003,20 @@ function mhGo(act) {
   render(); window.scrollTo(0, 0);
 }
 $('#btnSideClose').onclick = () => $('#sidebar').classList.remove('open');
+/* 底部导航自动隐藏：往下滑藏、往上滑回；侧栏打开时也藏，不挡分类 */
+(function () {
+  const bar = $('#mTabbar'); if (!bar) return;
+  let lastY = window.scrollY;
+  window.addEventListener('scroll', () => {
+    const y = window.scrollY;
+    if (y > 120 && y > lastY + 6) bar.classList.add('hide');
+    else if (y < lastY - 6 || y <= 120) bar.classList.remove('hide');
+    lastY = y;
+  }, { passive: true });
+  new MutationObserver(() => {
+    bar.classList.toggle('hide', $('#sidebar').classList.contains('open'));
+  }).observe($('#sidebar'), { attributes: true, attributeFilter: ['class'] });
+})();
 $$('#mHome [data-mh]').forEach(b => b.onclick = () => mhGo(b.dataset.mh));
 $$('#mTabbar [data-mt]').forEach(b => b.onclick = () => {
   $$('#mTabbar [data-mt]').forEach(x => x.classList.toggle('on', x === b));
