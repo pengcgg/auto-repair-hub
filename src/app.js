@@ -2456,6 +2456,7 @@ function loadCodeDb() {
   CODE_DB_P = loadOne('/codes.js')
     .then(() => loadOne('/fc-codes.js').catch(() => null))
     .then(() => loadOne('/bosch-codes.js').catch(() => null))
+    .then(() => loadOne('/yuchai-codes.js').catch(() => null))
     .then(() => {
       if (typeof SPN_CODES === 'undefined') {
         CODE_DB_P = null; throw new Error('数据格式不对');
@@ -2465,7 +2466,8 @@ function loadCodeDb() {
         fc: typeof FC_CODES === 'undefined' ? [] : FC_CODES,
         fcparts: typeof FC_PARTS === 'undefined' ? [] : FC_PARTS,
         bosch: typeof BOSCH_CODES === 'undefined' ? [] : BOSCH_CODES,
-        boschparts: typeof BOSCH_PARTS === 'undefined' ? [] : BOSCH_PARTS
+        boschparts: typeof BOSCH_PARTS === 'undefined' ? [] : BOSCH_PARTS,
+        yuchai: typeof YUCHAI_CODES === 'undefined' ? [] : YUCHAI_CODES
       };
       fillSysPicker();
       return CODE_DB;
@@ -2520,6 +2522,17 @@ function boschRow(c) {
     </div></div>`;
 }
 
+/* 玉柴轨压闭环：P 码 + 模式 + 产生原因 + 检查方法 */
+function yuchaiRow(c) {
+  return `<div class="coderow spn fc">
+    <div class="codekey"><b>${esc(c[0])}</b><span>闭环模式 ${c[1]}</span></div>
+    <div class="codebody"><b>${esc(c[2])}</b>
+      <p class="codemeta2"><i class="fcpart">玉柴轨压闭环</i></p>
+      <details class="codedet"><summary>❓ 产生原因</summary><p>${esc(c[3])}</p></details>
+      <details class="codedet"><summary>🔧 检查方法</summary><p>${esc(c[4])}</p></details>
+    </div></div>`;
+}
+
 function renderCodes() {
   const box = $('#codeList'), meta = $('#codeMeta');
   if (!CODE_DB) {
@@ -2545,6 +2558,23 @@ function renderCodes() {
     box.innerHTML = hits.length
       ? hits.slice(0, CT.max).map(fcRow).join('')
       : (/^\d{1,7}$/.test(q) ? '没找到这条 FC 码，试试带 FC 前缀，或换部件名（尿素泵 / NOx / EGTS）' : '匹配 0 条，换个码或关键词试试');
+    return;
+  }
+
+  if (CT.tab === 'yuchai') {
+    const list = CODE_DB.yuchai || [];
+    const words = q ? q.split(/\s+/).filter(Boolean) : [];
+    const hits = list.filter(c => {
+      if (!q) return true;
+      const h = (c[0] + ' 模式' + c[1] + ' ' + c[2] + ' ' + c[3] + ' ' + c[4]).toLowerCase();
+      return words.every(w => h.indexOf(w) >= 0);
+    });
+    meta.textContent = list.length
+      ? `玉柴轨压闭环控制模式　匹配 ${hits.length} / ${list.length} 条`
+      : '玉柴轨压资料没加载出来，关掉重试一次';
+    box.innerHTML = hits.length
+      ? hits.map(yuchaiRow).join('')
+      : '<div class="hint" style="padding:20px;text-align:center">没找到，换个 P 码（如 P1011）或关键词（轨压 / 计量阀 / 喷油器）试试</div>';
     return;
   }
 
@@ -2645,11 +2675,13 @@ function paintCodeTabs() {
   $$('.ctab').forEach(b => b.classList.toggle('on', b.dataset.ctab === CT.tab));
   const cum = CT.tab === 'cummins';
   const bos = CT.tab === 'bosch';
+  const yc = CT.tab === 'yuchai';
   $('#codeQ').placeholder = cum ? '输入 FC 码或关键词，如 FC1668 / 尿素泵 / NOx'
     : bos ? '输入 P 码 / 闪码 / 关键词，如 P0403-12 / 354 / EGR'
+    : yc ? '输入 P 码 / 模式 / 关键词，如 P1011 / 模式3 / 计量阀'
     : '输入 SPN / 关键词，如 1761 / 尿素 / DPF / 增压';
   const wrap = $('#codeSys').closest('.picker');
-  if (wrap) wrap.style.display = '';
+  if (wrap) wrap.style.display = yc ? 'none' : '';
   if (CODE_DB) {
     PICKERS.codeSys.ph = cum ? '全部部件' : '全部系统';
     if (bos) PICKERS.codeSys.ph = '全部系统';

@@ -18,6 +18,7 @@ const js = readFileSync(join(src, 'app.js'), 'utf8');
 const codes = readFileSync(join(src, 'codes.js'), 'utf8');
 const fcCodes = readFileSync(join(src, 'fc-codes.js'), 'utf8');
 const boschCodes = readFileSync(join(src, 'bosch-codes.js'), 'utf8');
+const yuchaiCodes = readFileSync(join(src, 'yuchai-codes.js'), 'utf8');
 const worker = readFileSync(join(src, 'worker.js'), 'utf8');
 
 /* pdf.js legacy（UMD），找不到就降级为不内联，前端自动回退到系统预览
@@ -60,6 +61,7 @@ writeFileSync(join(pubJs, 'doc-viewer.js'), docViewer);
 writeFileSync(join(root, 'public/codes.js'), codes);
 writeFileSync(join(root, 'public/fc-codes.js'), fcCodes);
 writeFileSync(join(root, 'public/bosch-codes.js'), boschCodes);
+writeFileSync(join(root, 'public/yuchai-codes.js'), yuchaiCodes);
 const pubVendor = join(root, 'public/vendor');
 if (pdfMain || pdfWorker) { if (!existsSync(pubVendor)) mkdirSync(pubVendor, { recursive: true }); }
 if (pdfMain) writeFileSync(join(pubVendor, 'pdf.min.js'), pdfMain);
@@ -73,9 +75,10 @@ for (const [name, b64] of Object.entries(icons)) writeFileSync(join(pubIcons, na
 writeFileSync(join(dist, 'codes.js'), codes);
 writeFileSync(join(dist, 'fc-codes.js'), fcCodes);
 writeFileSync(join(dist, 'bosch-codes.js'), boschCodes);
+writeFileSync(join(dist, 'yuchai-codes.js'), yuchaiCodes);
 
 const kb = (n) => (n / 1024).toFixed(1) + ' KB';
 console.log(`built dist/worker.js   ${kb(out.length)}  (html ${kb(html.length)}，码表/PDF 已移出主脚本，走 public/ 静态资源)`);
 console.log(`built public/assets/js/{cad,doc}-viewer.js`);
-console.log(`built public/{codes,fc-codes,bosch-codes}.js  ${kb(codes.length + fcCodes.length + boschCodes.length)}`);
+console.log(`built public/{codes,fc-codes,bosch-codes,yuchai-codes}.js  ${kb(codes.length + fcCodes.length + boschCodes.length + yuchaiCodes.length)}`);
 if (pdfMain) console.log(`built public/vendor/pdf.min.js + pdf.worker.min.js  ${kb(pdfMain.length + pdfWorker.length)}`);
