@@ -3005,7 +3005,7 @@ function mhGo(act) {
   render(); window.scrollTo(0, 0);
 }
 /* 全部分类：单独一页（品牌商标宫格 + 各分类分区），不弹侧栏 */
-const MC_LOGOS = { '东风柳汽': '0.00% 100%', '东风商用车': '33.33% 100%', '中国重汽': '66.67% 100%', '庆铃': '100.00% 100%' };
+const MC_LOGOS = { '东风柳汽': '0.00% 60%', '东风商用车': '33.33% 60%', '中国重汽': '66.67% 60%', '庆铃': '100.00% 60%', '东风股份': '0.00% 80%', '江淮JAC': '33.33% 80%', '福田戴姆勒': '66.67% 80%', '江铃JMC': '100.00% 80%', '一汽解放': '0.00% 100%', '陕汽': '33.33% 100%' };
 function openCats() {
   const vis = S.items.filter(i => !isHiddenFromHome(i));
   const count = (key) => { const m = new Map(); vis.forEach(i => { const v = i[key]; if (v) m.set(v, (m.get(v) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
