@@ -681,5 +681,5 @@ html.vlock,html.vlock body{overflow:hidden!important}
 }
 @media(max-width:860px){
   /* 手机主页不显示资料列表，只留宫格/品牌；筛选或搜索后才出列表 */
-  body.mh-plain .main-head, body.mh-plain #grid, body.mh-plain #empty, body.mh-plain .chips{display:none}
+  body.mh-plain .mainhead, body.mh-plain #grid, body.mh-plain #empty, body.mh-plain .chips{display:none}
 }
