@@ -215,6 +215,17 @@ const LEGACY_BRAND = {
   '奔驰 柴油版': '其他', '宝马 柴油版': '其他', '路虎 柴油版': '其他'
 };
 const LEGACY_SYSTEM = { '发动机 EMS': '其他' };
+/* 搜索容错：整串没命中时，去掉标点空格后按顺序逐字找（子序列）。
+   标题是「中国重汽_国六后处理系统讲解」，搜「中国重汽国六后处理讲解」也能找到 */
+function fuzzyHas(hay, w) {
+  if (hay.includes(w)) return true;
+  const h = hay.replace(/[^\u4e00-\u9fffa-z0-9]/g, '');
+  const q = w.replace(/[^\u4e00-\u9fffa-z0-9]/g, '');
+  if (q.length < 4) return false;
+  let i = 0;
+  for (const ch of h) { if (ch === q[i]) i++; if (i === q.length) return true; }
+  return false;
+}
 function normalizeItem(it) {
   if (it && it.brand && LEGACY_BRAND[it.brand]) it.brand = LEGACY_BRAND[it.brand];
   if (it && it.system && LEGACY_SYSTEM[it.system]) it.system = LEGACY_SYSTEM[it.system];
@@ -355,7 +366,7 @@ function filtered() {
       const hay = [i.title, i.brand, i.series, i.year, i.engine, i.engineModel, i.systemCat, i.system, i.systemModel, i.after, i.afterModel, i.kind, i.code, (i.tags || []).join(' '), i.note, i.fileName, (i.files || []).map(f => f.fileName).join(' ')]
         .join(' ').toLowerCase();
       // 每个词：原文里有就命中；纯字母数字的词再去拼音首字母串里找（如 kms → 康明斯）
-      return q.split(/\s+/).every(w => hay.includes(w) || (/^[a-z0-9]+$/.test(w) && pyOf(i).includes(w)));
+      return q.split(/\s+/).every(w => fuzzyHas(hay, w) || (/^[a-z0-9]+$/.test(w) && pyOf(i).includes(w)));
     });
   }
   arr.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -2859,7 +2870,7 @@ function renderFuseList() {
     if (!q) return true;
     // 和首页搜索一样：标题 / 品牌 / 车型 / 文件名都认，纯字母再去拼音首字母里找（如 jf → 解放）
     const hay = [i.title, i.brand, i.series, i.year, i.engine, i.engineModel, i.systemCat, i.system, i.systemModel, i.after, i.afterModel, i.kind, i.code, (i.tags || []).join(' '), i.note, i.fileName, (i.files || []).map(f => f.fileName).join(' ')].join(' ').toLowerCase();
-    return q.split(/\s+/).every(w => hay.includes(w) || (/^[a-z0-9]+$/.test(w) && pyOf(i).includes(w)));
+    return q.split(/\s+/).every(w => fuzzyHas(hay, w) || (/^[a-z0-9]+$/.test(w) && pyOf(i).includes(w)));
   }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   $('#fuseListMeta').textContent = list.length ? `共 ${list.length} 份保险盒定义` : '';
   const box = $('#fuseList');
