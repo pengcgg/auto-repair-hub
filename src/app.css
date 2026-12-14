@@ -679,3 +679,7 @@ html.vlock,html.vlock body{overflow:hidden!important}
   .mc-tile i.mhimg{width:52px;height:52px;border-radius:12px;background-image:url(/mh-icons.jpg);background-size:400% 600%;background-repeat:no-repeat}
   .mc-tile i.mc-txt{width:52px;height:52px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:17px;font-weight:700;color:#fff;background:linear-gradient(145deg,#1d4e79,#0f766e)}
 }
+@media(max-width:860px){
+  /* 手机主页不显示资料列表，只留宫格/品牌；筛选或搜索后才出列表 */
+  body.mh-plain .main-head, body.mh-plain #grid, body.mh-plain #empty, body.mh-plain .chips{display:none}
+}
