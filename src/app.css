@@ -729,3 +729,8 @@ html.vlock,html.vlock body{overflow:hidden!important}
   .grid.list .ctop{flex:1 1 55%;min-width:0}
   .grid.list .ctop>div{min-width:0}
 }
+@media(max-width:860px){
+  .codetabs{overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .modalbody{overflow-x:hidden}
+  .codelist{overflow-x:hidden}
+}
