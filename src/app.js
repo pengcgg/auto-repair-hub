@@ -3007,7 +3007,7 @@ function mhGo(act) {
 /* 全部分类：单独一页（品牌商标宫格 + 各分类分区），不弹侧栏 */
 const MC_LOGOS = { '东风柳汽': '0.00% 100%', '东风商用车': '33.33% 100%', '中国重汽': '66.67% 100%', '庆铃': '100.00% 100%' };
 function openCats() {
-  const vis = S.items.filter(i => !isHiddenKind(i));
+  const vis = S.items.filter(i => !isHiddenFromHome(i));
   const count = (key) => { const m = new Map(); vis.forEach(i => { const v = i[key]; if (v) m.set(v, (m.get(v) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
   const tile = (act, name, n, logo) => `<button type="button" class="mc-tile" data-mc="${esc(act)}">${logo ? `<i class="mhimg" style="background-position:${logo}"></i>` : `<i class="mc-txt">${esc(name.slice(0, 2))}</i>`}<span>${esc(name)}</span><em>${n} 份</em></button>`;
   const sec = (title, rows) => rows.length ? `<div class="mc-sec"><h3>${title}</h3><div class="mc-grid">${rows.join('')}</div></div>` : '';
