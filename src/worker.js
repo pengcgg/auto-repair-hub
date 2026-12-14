@@ -460,7 +460,8 @@ async function b2Authorize(env) {
   return {
     apiUrl: api.apiUrl,
     token: d.authorizationToken,
-    allowedBucketId: (api.allowed && api.allowed.bucketId) || null
+    allowedBucketId: (api.allowed && api.allowed.bucketId) || null,
+    accountId: d.accountId
   };
 }
 
@@ -469,7 +470,7 @@ async function b2BucketId(env, auth) {
   const r = await fetch(auth.apiUrl + '/b2api/v3/b2_list_buckets', {
     method: 'POST',
     headers: { authorization: auth.token, 'content-type': 'application/json' },
-    body: JSON.stringify({ bucketName: env.B2_BUCKET })
+    body: JSON.stringify({ accountId: auth.accountId, bucketName: env.B2_BUCKET })
   });
   if (!r.ok) throw new Error('B2 查桶失败 HTTP ' + r.status);
   const d = await r.json();
