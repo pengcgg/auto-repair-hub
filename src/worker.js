@@ -260,24 +260,23 @@ async function authToken(env) {
   return env._authTok;
 }
 /* 限速与防爆破（单实例内存计数，挡脚本批量刷/试密钥） */
-const _rl = new Map(), _fail = new Map();
-function rateOk(req, bucket, limit) {
-  const ip = req.headers.get('cf-connecting-ip') || 'x';
-  const now = Date.now(), k = bucket + ':' + ip;
-  let a = _rl.get(k);
-  if (!a || now - a[0] > 60000) { a = [now, 0]; _rl.set(k, a); }
-  return ++a[1] <= limit;
+async function counterHit(name, windowSec) {
+  try {
+    const cache = caches.default;
+    const k = new Request('https://rl.invalid/' + name + '/' + Math.floor(Date.now() / 1000 / windowSec));
+    const hit = await cache.match(k);
+    const n = hit ? Number(await hit.text()) + 1 : 1;
+    await cache.put(k, new Response(String(n), { headers: { 'cache-control': 'max-age=' + windowSec } }));
+    return n;
+  } catch { return 1; }
 }
-function authLocked(req) {
+async function rateOk(req, bucket, limit) {
   const ip = req.headers.get('cf-connecting-ip') || 'x';
-  const f = _fail.get(ip);
-  return !!(f && f.until > Date.now());
+  return await counterHit(bucket + '/' + ip, 60) <= limit;
 }
-function authFail(req) {
+async function authFail(req) {
   const ip = req.headers.get('cf-connecting-ip') || 'x';
-  const f = _fail.get(ip) || { n: 0, until: 0 };
-  if (++f.n >= 8) { f.until = Date.now() + 600000; f.n = 0; }
-  _fail.set(ip, f);
+  return await counterHit('fail/' + ip, 600) >= 8;
 }
 
 /* ---------- 工具 ---------- */
@@ -402,8 +401,7 @@ export default {
     if (env.ADMIN_KEY) await authToken(env);
     const _k = req.headers.get('x-admin-key');
     if (_k && !safeEqual(_k, env.ADMIN_KEY || '')) {
-      if (authLocked(req)) return json({ error: '密钥试错太多，10 分钟后再试' }, 429);
-      authFail(req);
+      if (await authFail(req)) return json({ error: '密钥试错太多，10 分钟后再试' }, 429);
     }
 
     try {
@@ -446,7 +444,7 @@ export default {
         }
         try { await healIndex(env); } catch { }
         const idx = await loadIndex(env);
-        const res = new Response(JSON.stringify({ items: idx.items }), {
+        const res = new Response(JSON.stringify({ items: idx.items.map(({ key, owner, ...rest }) => rest) }), {
           headers: { 'content-type': JSON_CT, 'cache-control': 'public, max-age=60' }
         });
         if (cache) {
@@ -483,7 +481,7 @@ export default {
        * 下载地址由前端用 filePath + '/' + fileName 拼：/api/intelect/download?path=<编码后的完整路径>
        */
       if (p === '/api/cal/search' && req.method === 'GET') {
-        if (!rateOk(req, 'cal', 20)) return json({ error: '查询太频繁，稍后再试' }, 429);
+        if (!await rateOk(req, 'cal', 20)) return json({ error: '查询太频繁，稍后再试' }, 429);
         const code = (url.searchParams.get('ecmCode') || '').trim().toUpperCase();
         if (!/^[A-Z0-9][A-Z0-9._-]{0,29}$/.test(code)) return json({ error: '标定号不对，只认字母数字，如 IU10015' }, 400);
         let up;
@@ -866,7 +864,7 @@ export default {
 
       if (p.startsWith('/api/thumb/') && (req.method === 'GET' || req.method === 'HEAD')) {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
-        if (!rateOk(req, 'file', 300)) return json({ error: '太频繁' }, 429);
+        if (!await rateOk(req, 'file', 300)) return json({ error: '太频繁' }, 429);
         const id = p.slice('/api/thumb/'.length);
         if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) return new Response('没找到', { status: 404 });
         // 缩略图也走边缘缓存：第一次看后留在近处机房，换设备看也秒开
@@ -910,7 +908,7 @@ export default {
           }
           if (!_ok) return json({ error: '需要密钥才能下载' }, 401);
         }
-        if (!rateOk(req, 'file', 300)) return json({ error: '下载太频繁，稍后再试' }, 429);
+        if (!await rateOk(req, 'file', 300)) return json({ error: '下载太频繁，稍后再试' }, 429);
         const id = p.slice('/api/file/'.length);
         const isDl = !!url.searchParams.get('dl');
         const idx = await loadIndex(env);
