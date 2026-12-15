@@ -1857,13 +1857,73 @@ function isJunkFile(f) {
   const n = String(f.name || '').toLowerCase();
   return n.startsWith('.') || JUNK_NAMES.has(n);
 }
-function addFiles(fs) {
+/* ZIP 自动解压：选到 .zip 时在浏览器里解开，里面的文件逐个进上传列表并各自识别分类。
+ * 手写解析中央目录 + DecompressionStream 解 deflate，不引第三方库。加密/损坏的包回退为原样上传。 */
+async function unzipFile(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const dv = new DataView(buf.buffer);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('不是有效的 ZIP');
+  const count = dv.getUint16(eocd + 10, true);
+  let off = dv.getUint32(eocd + 16, true);
+  const out = [];
+  const dec = new TextDecoder('utf-8');
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(off, true) !== 0x02014b50) break;
+    const method = dv.getUint16(off + 10, true);
+    const csize = dv.getUint32(off + 20, true);
+    const nameLen = dv.getUint16(off + 28, true);
+    const extraLen = dv.getUint16(off + 30, true);
+    const commentLen = dv.getUint16(off + 32, true);
+    const localOff = dv.getUint32(off + 42, true);
+    const name = dec.decode(buf.subarray(off + 46, off + 46 + nameLen)).replace(/\\/g, '/');
+    off += 46 + nameLen + extraLen + commentLen;
+    if (!name || name.endsWith('/') || name.startsWith('__MACOSX/')) continue;
+    const base = name.split('/').pop();
+    if (!base || base.startsWith('.') || JUNK_NAMES.has(base.toLowerCase())) continue;
+    // 本地头里的文件名/扩展字段长度可能与中央目录不同，要按本地头算数据起点
+    const lNameLen = dv.getUint16(localOff + 26, true);
+    const lExtraLen = dv.getUint16(localOff + 28, true);
+    const dataStart = localOff + 30 + lNameLen + lExtraLen;
+    const comp = buf.subarray(dataStart, dataStart + csize);
+    let blob;
+    if (method === 0) blob = new Blob([comp]);
+    else if (method === 8) blob = await new Response(new Blob([comp]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+    else throw new Error('不支持的压缩方式');
+    const f = new File([blob], base, { type: '' });
+    Object.defineProperty(f, 'webkitRelativePath', { value: name });
+    out.push(f);
+  }
+  if (!out.length) throw new Error('ZIP 里没有可上传的文件');
+  return out;
+}
+async function addFiles(fs) {
   let skipped = 0;
-  fs.forEach(f => {
-    if (f.size > MAX_UPLOAD) { toast(`《${f.name}》${fmtSize(f.size)}，超过 2GB 传不上去`, true); return; }
-    if (isJunkFile(f)) { skipped++; return; }
+  for (const f of fs) {
+    if (f.size > MAX_UPLOAD) { toast(`《${f.name}》${fmtSize(f.size)}，超过 2GB 传不上去`, true); continue; }
+    if (isJunkFile(f)) { skipped++; continue; }
+    if (/\.zip$/i.test(f.name)) {
+      try {
+        toast(`正在解压《${f.name}》…`);
+        const inner = await unzipFile(f);
+        let added = 0;
+        for (const g of inner) {
+          if (/\.zip$/i.test(g.name)) { // 包中包再解一层
+            try { const deep = await unzipFile(g); deep.forEach(h => { S.files.push(h); added++; }); continue; } catch (e) { /* 解不开就原样传 */ }
+          }
+          S.files.push(g); added++;
+        }
+        toast(`《${f.name}》已解压出 ${added} 个文件`);
+        continue;
+      } catch (e) {
+        toast(`《${f.name}》解压失败（${e.message}），将原样上传`, true);
+      }
+    }
     S.files.push(f);
-  });
+  }
   if (skipped) toast(`已跳过 ${skipped} 个系统/隐藏文件`);
   renderFiles();
 }
