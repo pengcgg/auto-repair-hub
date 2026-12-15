@@ -1912,14 +1912,15 @@ async function addFiles(fs) {
         let added = 0;
         for (const g of inner) {
           if (/\.zip$/i.test(g.name)) { // 包中包再解一层
-            try { const deep = await unzipFile(g); deep.forEach(h => { S.files.push(h); added++; }); continue; } catch (e) { /* 解不开就原样传 */ }
+            try { const deep = await unzipFile(g); deep.forEach(h => { S.files.push(h); added++; }); } catch (e) { toast(`包中包《${g.name}》解压失败，已跳过`, true); } continue;
           }
           S.files.push(g); added++;
         }
         toast(`《${f.name}》已解压出 ${added} 个文件`);
         continue;
       } catch (e) {
-        toast(`《${f.name}》解压失败（${e.message}），将原样上传`, true);
+        toast(`《${f.name}》解压失败（${e.message}），ZIP 不单独上传，已跳过`, true);
+        continue;
       }
     }
     S.files.push(f);
