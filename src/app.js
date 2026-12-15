@@ -269,6 +269,10 @@ function normalizeItem(it) {
       const hit = SYSTEM_MODELS[it.system].filter(m => modelMatch(t, m)).sort((a, b) => b.length - a.length)[0];
       if (hit) it.systemModel = hit;
     }
+    // 带「整车/线束」的资料不归 ECU资料（整车图/线束图按车型和类型找）
+    if (/整车|线束/.test(it.title || '') && it.kind !== 'ECU原理图' && (it.systemCat === '发动机 ECU' || / ECU$/.test(it.system || ''))) {
+      it.systemCat = ''; it.system = ''; it.systemModel = '';
+    }
   }
   if (it && !it.kind && isCalFileName(it.fileName || '')) {
     it.kind = '康明斯标定';
