@@ -242,6 +242,14 @@ function normalizeItem(it) {
   if (it && it.kind === 'SCR 原理图') it.kind = 'SCR原理图';
   // 旧资料里没分类型的标定文件（.bil，或带标定号的压缩包）：自动归为康明斯标定，首页不再显示；
   // 已经手动分过类的不动，只补没分类型的
+  // 「博士」是「博世」的常见误写，C40/C41/C44 是 EDC16UC40/EDC17CV41/EDC17CV44 简写：
+  // 已上传的这类资料自动归到博世 ECU 对应型号，进 ECU资料页
+  if (it) {
+    const t = (it.title || '') + ' ' + (it.fileName || '');
+    const alias = /博士\s*C44/i.test(t) ? 'EDC17CV44' : /博士\s*C41/i.test(t) ? 'EDC17CV41' : /博士\s*C40/i.test(t) ? 'EDC16UC40' : '';
+    if (alias) { it.systemCat = '发动机 ECU'; it.system = '博世 ECU'; it.systemModel = alias; }
+    if (!it.kind && it.systemCat === '发动机 ECU' && /博士|博世|EDC|MD1/i.test(t)) it.kind = 'ECU原理图';
+  }
   if (it && !it.kind && isCalFileName(it.fileName || '')) {
     it.kind = '康明斯标定';
     if (!it.calCode) it.calCode = guessCalCode((it.fileName || '').replace(/\.[^.]+$/, ''), it.fileName || '');
@@ -1765,12 +1773,14 @@ function parseNameBase(name, stripExt) {
   const base = stripExt === false ? n : n.replace(/\.[^.]+$/, '');   // 文件夹名不去扩展名：「ISF2.8 资料」里的 .8 不是扩展名
   const brand = matchRule(base, BRAND_RULES);
   const engine = matchRule(base, ENGINE_RULES);
-  const system = matchSystem(base);
+  const aliasBase = base.replace(/博士/g, '博世')
+    .replace(/博世\s*C44/i, '博世EDC17CV44').replace(/博世\s*C41/i, '博世EDC17CV41').replace(/博世\s*C40/i, '博世EDC16UC40');
+  const system = matchSystem(aliasBase);
   const afterModel = guessAfterModel(base, '');
   // 后处理型号能反推出供应商（如 DCU17HD01 → 博世）
   const after = afterSupplierOfModel(afterModel);
   // 标定文件（.bil，或带标定号的压缩包）直接归为「康明斯标定」，优先于其他类型关键词
-  const kind = isCalFileName(n) ? '康明斯标定' : matchRule(base, KIND_RULES);
+  const kind = isCalFileName(n) ? '康明斯标定' : (matchRule(base, KIND_RULES) || (systemCatOf(system) === '发动机 ECU' ? 'ECU原理图' : ''));
   const cm = base.match(/(?:^|[^A-Za-z])([PBCU])[-\s]?(\d{4})(?![0-9])/i);
   const code = cm ? (cm[1] + cm[2]).toUpperCase() : '';
   const ym = base.match(/(20\d{2})\s*(?:款|年)/) || base.match(/[（(【[]\s*(20\d{2})\s*[)）】\]]/);
@@ -1779,7 +1789,7 @@ function parseNameBase(name, stripExt) {
   const em = base.match(/国[三四五六]|欧[四五]|[Ee]uro\s*[IVX]+/);
   if (em) tags.push(em[0].toUpperCase());
   TYPE_TAGS.forEach(t => { if (base.includes(t)) tags.push(t); });
-  return { brand, engine, engineModel: guessEngineModel(base, engine), system, systemCat: systemCatOf(system), systemModel: guessSystemModel(base, system), after, afterModel, kind, code, calCode: guessCalCode(base, n), year, series: guessModel(base, brand) || guessSeries(base, brand), tags: [...new Set(tags)].slice(0, 6), title: base };
+  return { brand, engine, engineModel: guessEngineModel(base, engine), system, systemCat: systemCatOf(system), systemModel: guessSystemModel(aliasBase, system), after, afterModel, kind, code, calCode: guessCalCode(base, n), year, series: guessModel(base, brand) || guessSeries(base, brand), tags: [...new Set(tags)].slice(0, 6), title: base };
 }
 function summarize(p) {
   return [p.brand, p.engine || p.system, p.systemModel || p.after || p.afterModel, p.code || p.series, p.kind].filter(Boolean).slice(0, 3).join(' · ');
