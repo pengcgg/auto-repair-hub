@@ -3151,6 +3151,7 @@ function openCats() {
 }
 
 /* ECU资料：品牌页 → 型号页 → 该型号资料列表（仿卡修专家逐级页） */
+const ECU_MODEL_IMG = { 'EDC17CV44':0,'EDC17CV54':1,'EDC17C81':2,'MD1CE100':3,'MD1CE108':4,'EDC17CV41':5,'EDC7UC31':6,'MD1CC878':7,'EDC17C53':8,'EDC17C55':9,'EDC17C04':10,'EDC16UC40':11 };
 const ECU_PAGE_BRANDS = [
   ['博世','博世 ECU','BOSCH'],['康明斯','康明斯 ECU','Cummins'],['潍柴自主','潍柴自主 ECU','潍柴动力'],['辽宁新风',null,'NEWIND'],
   ['钧风电控',null,'钧风'],['天然气',null,'CNG'],['电装',null,'DENSO'],['解放自主','解放自主 ECU','解放动力'],
@@ -3165,9 +3166,10 @@ function openEcu(level) {
   if (_ecuLevel === 'brands') {
     $('#ecuTitle').textContent = 'ECU资料';
     $('#ecuBody').innerHTML = '<div class="ecu-crumb">ECU资料</div><div class="ecu-h">请选择ECU品牌</div><div class="ecu-grid">' +
-      ECU_PAGE_BRANDS.map(([name, sys, mark]) => {
+      ECU_PAGE_BRANDS.map(([name, sys, mark], idx) => {
         const n = sys ? vis.filter(i => i.system === sys).length : vis.filter(i => (i.title || '').includes(name)).length;
-        return `<button type="button" class="ecu-tile${n ? '' : ' dim'}" data-ecu="brand:${esc(name)}"><i class="ecu-mark">${esc(mark)}</i><span>${esc(name)}</span><em>${n} 份</em></button>`;
+        const pos = `${(idx % 4) * 33.333}% ${Math.floor(idx / 4) * 20}%`;
+        return `<button type="button" class="ecu-tile${n ? '' : ' dim'}" data-ecu="brand:${esc(name)}"><i class="ecu-logo" style="background-position:${pos}"></i><span>${esc(name)}</span><em>${n} 份</em></button>`;
       }).join('') + '</div>';
   } else {
     const name = _ecuLevel;
@@ -3181,7 +3183,7 @@ function openEcu(level) {
     const noModel = sys ? vis.filter(i => i.system === sys && !i.systemModel).length : 0;
     $('#ecuBody').innerHTML = `<div class="ecu-crumb">ECU资料 &gt; ${esc(name)}</div><div class="ecu-h">请选择${esc(name)}类型</div>` +
       (models.length ? '<div class="ecu-grid ecu-grid3">' + models.map(m =>
-        `<button type="button" class="ecu-tile${counts[m] ? '' : ' dim'}" data-ecu="model:${esc(sys || '')}|${esc(m)}"><i class="mhimg ecu-chip" style="background-position:66.67% 58.33%"></i><span>${esc(m)}</span><em>${counts[m] || 0} 份</em></button>`).join('') +
+        `<button type="button" class="ecu-tile${counts[m] ? '' : ' dim'}" data-ecu="model:${esc(sys || '')}|${esc(m)}">${ECU_MODEL_IMG[m] != null ? `<i class="ecu-model" style="background-position:${(ECU_MODEL_IMG[m] % 3) * 50}% ${Math.floor(ECU_MODEL_IMG[m] / 3) * 33.333}%"></i>` : '<i class="mhimg ecu-chip" style="background-position:66.67% 58.33%"></i>'}<span>${esc(m)}</span><em>${counts[m] || 0} 份</em></button>`).join('') +
         (noModel ? `<button type="button" class="ecu-tile" data-ecu="model:${esc(sys)}|"><i class="mhimg ecu-chip" style="background-position:66.67% 58.33%"></i><span>未标型号</span><em>${noModel} 份</em></button>` : '') + '</div>'
         : '<p class="ecu-empty">这个品牌还没有资料，上传时选对应电控系统就会出现在这里。</p>');
   }

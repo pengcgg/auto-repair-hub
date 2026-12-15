@@ -763,3 +763,8 @@ html.vlock,html.vlock body{overflow:hidden!important}
   .ecu-chip{width:64px;height:64px;border-radius:12px;background-image:url(/mh-icons.jpg);background-size:400% 1300%;background-repeat:no-repeat}
   .ecu-empty{color:#8fb3d9;font-size:14px;line-height:1.7;padding:10px 2px}
 }
+
+@media(max-width:860px){
+  .ecu-logo{width:92%;height:56px;border-radius:10px;background-image:url(/ecu-logos.jpg);background-size:400% 600%;background-repeat:no-repeat}
+  .ecu-model{width:92%;height:76px;border-radius:10px;background-image:url(/ecu-models.jpg);background-size:300% 400%;background-repeat:no-repeat}
+}

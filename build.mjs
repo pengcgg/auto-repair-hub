@@ -63,6 +63,8 @@ writeFileSync(join(root, 'public/fc-codes.js'), fcCodes);
 writeFileSync(join(root, 'public/bosch-codes.js'), boschCodes);
 writeFileSync(join(root, 'public/yuchai-codes.js'), yuchaiCodes);
 writeFileSync(join(root, 'public/mh-bg.jpg'), Buffer.from(readFileSync(join(src, 'mh-bg.b64.txt'), 'utf8').trim(), 'base64'));
+writeFileSync(join(root, 'public/ecu-logos.jpg'), Buffer.from(readFileSync(join(src, 'ecu-logos.b64.txt'), 'utf8').trim(), 'base64'));
+writeFileSync(join(root, 'public/ecu-models.jpg'), Buffer.from(readFileSync(join(src, 'ecu-models.b64.txt'), 'utf8').trim(), 'base64'));
 writeFileSync(join(root, 'public/mh-icons.jpg'), Buffer.from(readFileSync(join(src, 'mh-icons.b64.txt'), 'utf8').trim(), 'base64'));
 const pubVendor = join(root, 'public/vendor');
 if (pdfMain || pdfWorker) { if (!existsSync(pubVendor)) mkdirSync(pubVendor, { recursive: true }); }
