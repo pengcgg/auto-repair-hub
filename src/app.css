@@ -768,3 +768,5 @@ html.vlock,html.vlock body{overflow:hidden!important}
   .ecu-logo{width:92%;height:56px;border-radius:10px;background-image:url(/ecu-logos.jpg);background-size:400% 600%;background-repeat:no-repeat}
   .ecu-model{width:92%;height:76px;border-radius:10px;background-image:url(/ecu-models.jpg);background-size:300% 400%;background-repeat:no-repeat}
 }
+
+@media(max-width:860px){.mh-ecuonly{grid-template-columns:1fr}.mh-ecuonly button{padding:10px 0}}
