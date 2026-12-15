@@ -249,6 +249,11 @@ function normalizeItem(it) {
     const alias = /博士\s*C44/i.test(t) ? 'EDC17CV44' : /博士\s*C41/i.test(t) ? 'EDC17CV41' : /博士\s*C40/i.test(t) ? 'EDC16UC40' : '';
     if (alias) { it.systemCat = '发动机 ECU'; it.system = '博世 ECU'; it.systemModel = alias; }
     if (!it.kind && it.systemCat === '发动机 ECU' && /博士|博世|EDC|MD1/i.test(t)) it.kind = 'ECU原理图';
+    // 标题里写了型号但没填型号字段的，按型号清单补上（如天龙 EDC17CV44 整车图）
+    if (it.system && !it.systemModel && typeof SYSTEM_MODELS !== 'undefined' && SYSTEM_MODELS[it.system]) {
+      const hit = SYSTEM_MODELS[it.system].filter(m => modelMatch(t, m)).sort((a, b) => b.length - a.length)[0];
+      if (hit) it.systemModel = hit;
+    }
   }
   if (it && !it.kind && isCalFileName(it.fileName || '')) {
     it.kind = '康明斯标定';
