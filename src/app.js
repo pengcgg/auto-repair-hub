@@ -3191,6 +3191,7 @@ function openLevel(spec) {
     body = `<div class="ecu-h">请选择供应商</div>` + sec('', countBy(vis, 'after').map(([v, n]) => tile('after:' + v, v, n, MC_LOGOS[v])));
   } else if (spec.startsWith('after:')) {
     const after = spec.slice(6); const rows = vis.filter(i => i.after === after);
+    if (!rows.some(i => i.afterModel)) { $('#mEcu').hidden = true; mhGo('list:after=' + encodeURIComponent(after)); return; }
     title = after; crumb = '后处理 > ' + after;
     body = `<div class="ecu-h">请选择型号</div>` + sec('', [tile(listAct({ after }), '全部型号', rows.length, MC_LOGOS[after])].concat(countBy(rows, 'afterModel').map(([v, n]) => tile(listAct({ after, afterModel: v }), v, n, MC_LOGOS[after]))));
   } else if (spec.startsWith('syscat:')) {
@@ -3199,6 +3200,7 @@ function openLevel(spec) {
     body = `<div class="ecu-h">请选择系统</div>` + sec('', [tile(listAct({ systemCat: cat }), '全部' + cat, rows.length, MC_LOGOS[cat])].concat(countBy(rows, 'system').map(([v, n]) => tile(listAct({ systemCat: cat, system: v }), v, n, MC_LOGOS[cat]))));
   } else if (spec.startsWith('engine:')) {
     const engine = spec.slice(7); const rows = vis.filter(i => i.engine === engine);
+    if (!rows.some(i => i.engineModel)) { $('#mEcu').hidden = true; mhGo('list:engine=' + encodeURIComponent(engine)); return; }
     title = engine; crumb = engine;
     body = `<div class="ecu-h">请选择机型</div>` + sec('', [tile(listAct({ engine }), '全部资料', rows.length, MC_LOGOS[engine])].concat(countBy(rows, 'engineModel').map(([v, n]) => tile(listAct({ engine, engineModel: v }), v, n, MC_LOGOS[engine]))));
   }
@@ -3255,7 +3257,12 @@ function openEcu(level) {
   }
   $$('#ecuBody [data-ecu]').forEach(btn => btn.onclick = () => {
     const act = btn.dataset.ecu;
-    if (act.startsWith('brand:')) openEcu(act.slice(6));
+    if (act.startsWith('brand:')) {
+      const nm = act.slice(6);
+      const entry = ECU_PAGE_BRANDS.find(b => b[0] === nm);
+      if (entry && !entry[1]) { $('#mEcu').hidden = true; mhGo('list:q=' + encodeURIComponent(nm)); }
+      else openEcu(nm);
+    }
     else {
       const [sys, mod] = act.slice(6).split('|');
       if (!mod) { $('#mEcu').hidden = true; mhGo('syscat:发动机 ECU'); S.system = sys; render(); navPush(); return; }
