@@ -738,6 +738,7 @@ function openDetail(id) {
   const it = S.items.find(x => x.id === id);
   if (!it) return;
   if ($('#mDetail').hidden) { _detailScrollY = window.scrollY; addVlock(); }
+  navPush({ detail: id, cats: false });
   S.cur = it;
   $('#dTitle').textContent = it.title;
   const k = fileKind(it.fileName || '', it.fileType || '');
@@ -3071,6 +3072,44 @@ document.addEventListener('keydown', (e) => {
 });
 $('#dFull').onclick = () => openViewer(S.cur);
 /* 手机端宫格 / 底部导航：都走现有的筛选与弹窗，不另开一套逻辑 */
+
+/* ============ 一级/二级页面导航：浏览器前进/后退（手机虚拟键、滑动返回）逐级跳转 ============
+ * 首页=一级，分类页/列表=二级，资料详情=三级。每次进下一级 pushState 存快照，
+ * 按后退键 popstate 按快照恢复上一级，而不是直接退出网站。 */
+let _navRestoring = false;
+function navSnap(extra) {
+  return Object.assign({
+    nav: S.nav, q: S.q, showAll: !!S.showAll,
+    brand: S.brand, model: S.model, engine: S.engine, engineModel: S.engineModel,
+    systemCat: S.systemCat, system: S.system, systemModel: S.systemModel,
+    after: S.after, afterModel: S.afterModel, kind: S.kind,
+    cats: !$('#mCats').hidden, detail: null
+  }, extra || {});
+}
+function navPush(extra) {
+  if (_navRestoring) return;
+  const snap = navSnap(extra);
+  const cur = history.state && history.state.rh;
+  if (cur && JSON.stringify(cur) === JSON.stringify(snap)) return;
+  history.pushState({ rh: snap }, '', location.pathname);
+}
+window.addEventListener('popstate', (e) => {
+  const snap = e.state && e.state.rh;
+  if (!snap) return;
+  _navRestoring = true;
+  try {
+    S.nav = snap.nav || 'all'; S.q = snap.q || ''; S.showAll = !!snap.showAll;
+    ['brand','model','engine','engineModel','systemCat','system','systemModel','after','afterModel','kind'].forEach(k => { S[k] = snap[k] || null; });
+    const qEl = $('#q'); if (qEl) qEl.value = S.q;
+    render();
+    if (snap.cats) openCats(); else $('#mCats').hidden = true;
+    if (snap.detail) openDetail(snap.detail);
+    else if (!$('#mDetail').hidden) closeDetail();
+    window.scrollTo(0, 0);
+  } finally { _navRestoring = false; }
+});
+history.replaceState({ rh: navSnap() }, '', location.pathname);
+
 function mhGo(act) {
   const clear = () => { S.showAll = false; S.nav = 'all'; S.q = ''; $('#q').value = ''; S.brand = S.model = S.engine = S.engineModel = S.systemCat = S.system = S.systemModel = S.after = S.afterModel = S.kind = null; };
   if (act === 'codes') { $('#btnCodes').click(); return; }
@@ -3078,7 +3117,7 @@ function mhGo(act) {
   if (act === 'fuse') { openFuseList(); return; }
   if (act === 'upload') { $('#btnUpload').click(); return; }
   if (act === 'cats') { openCats(); return; }
-  if (act === 'recent') { clear(); S.nav = 'recent'; render(); window.scrollTo(0, 0); return; }
+  if (act === 'recent') { clear(); S.nav = 'recent'; render(); window.scrollTo(0, 0); navPush(); return; }
   clear();
   if (act === 'all') S.showAll = true;
   else if (act.startsWith('kind:')) S.kind = act.slice(5);
@@ -3086,7 +3125,7 @@ function mhGo(act) {
   else if (act.startsWith('syscat:')) S.systemCat = act.slice(7);
   else if (act.startsWith('engine:')) S.engine = act.slice(7);
   else if (act.startsWith('after:')) S.after = act.slice(6);
-  render(); window.scrollTo(0, 0);
+  render(); window.scrollTo(0, 0); navPush();
 }
 /* 全部分类：单独一页（品牌商标宫格 + 各分类分区），不弹侧栏 */
 const MC_LOGOS = { '东风柳汽': '0.00% 25.00%', '东风商用车': '33.33% 25.00%', '中国重汽': '66.67% 25.00%', '庆铃': '100.00% 25.00%', '东风股份': '0.00% 33.33%', '江淮JAC': '33.33% 33.33%', '福田戴姆勒': '66.67% 33.33%', '江铃JMC': '100.00% 33.33%', '一汽解放': '0.00% 41.67%', '陕汽': '33.33% 41.67%', '整车原理图': '0.00% 50.00%', '驾驶室原理图': '33.33% 50.00%', '案例笔记': '66.67% 50.00%', '底盘原理图': '100.00% 50.00%', '发动机原理图': '0.00% 58.33%', 'SCR原理图': '33.33% 58.33%', 'SCR 原理图': '33.33% 58.33%', '发动机 ECU': '66.67% 58.33%', '车身 BCM': '100.00% 58.33%', '其他': '0.00% 66.67%', '仪表 / 防盗': '33.33% 66.67%', '空调 HVAC': '66.67% 66.67%', '网关 / CAN': '100.00% 66.67%', '变速箱 TCU': '0.00% 75.00%', 'ABS / ESP': '33.33% 75.00%', 'ADAS 驾驶辅助': '66.67% 75.00%', '后处理 SCR': '33.33% 58.33%', '康明斯': '100.00% 75.00%', '玉柴': '0.00% 83.33%', '潍柴': '33.33% 83.33%', '重汽曼': '66.67% 83.33%', '东风': '100.00% 83.33%', '五十铃': '100.00% 25.00%', '博世': '33.33% 91.67%', '玉柴三立': '66.67% 91.67%', '康明斯 ACM': '100.00% 91.67%' };
@@ -3104,8 +3143,9 @@ function openCats() {
   $$('#mcBody [data-mc]').forEach(b => b.onclick = () => { $('#mCats').hidden = true; mhGo(b.dataset.mc); });
   $('#mCats').hidden = false;
   $('#mcBody').scrollTop = 0;
+  navPush();
 }
-$('#mcBack').onclick = () => { $('#mCats').hidden = true; };
+$('#mcBack').onclick = () => { if (history.state && history.state.rh && history.state.rh.cats) history.back(); else $('#mCats').hidden = true; };
 $('#btnSideClose').onclick = () => $('#sidebar').classList.remove('open');
 /* 底部导航自动隐藏：往下滑藏、往上滑回；侧栏打开时也藏，不挡分类 */
 (function () {
