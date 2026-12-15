@@ -3150,27 +3150,40 @@ function openCats() {
   navPush();
 }
 
-/* ECU资料：品牌页 → 型号页 → 该型号资料列表 */
+/* ECU资料：品牌页 → 型号页 → 该型号资料列表（仿卡修专家逐级页） */
+const ECU_PAGE_BRANDS = [
+  ['博世','博世 ECU','BOSCH'],['康明斯','康明斯 ECU','Cummins'],['潍柴自主','潍柴自主 ECU','潍柴动力'],['辽宁新风',null,'NEWIND'],
+  ['钧风电控',null,'钧风'],['天然气',null,'CNG'],['电装',null,'DENSO'],['解放自主','解放自主 ECU','解放动力'],
+  ['德尔福','德尔福 ECU','DELPHI'],['玉柴自主','玉柴自主 ECU','玉柴动力'],['南岳',null,'南岳'],['易控',null,'ECTEK'],
+  ['威特',null,'威特'],['沃尔沃',null,'VOLVO'],['龙口龙泵',null,'LONGBENG'],['威孚金宁',null,'威孚金宁'],
+  ['伟世通',null,'Visteon'],['大陆马牌',null,'Continental'],['三菱',null,'FUSO'],['日野',null,'HINO'],
+  ['西门子',null,'SIEMENS'],['奔驰',null,'Mercedes'],['东方红',null,'东方红'],['卡特彼勒',null,'CAT']
+];
 function openEcu(level) {
   _ecuLevel = level || 'brands';
   const vis = S.items.filter(i => !isHiddenFromHome(i));
-  const brands = SYSTEM_GROUPS['发动机 ECU'];
-  const tile = (act, name, n, logo) => `<button type="button" class="mc-tile${n ? '' : ' dim'}" data-ecu="${esc(act)}">${logo ? `<i class="mhimg" style="background-position:${logo}"></i>` : `<i class="mc-txt">${esc(name.slice(0, 2))}</i>`}<span>${esc(name)}</span><em>${n} 份</em></button>`;
   if (_ecuLevel === 'brands') {
     $('#ecuTitle').textContent = 'ECU资料';
-    $('#ecuBody').innerHTML = '<div class="mc-sec"><h3>ECU 品牌</h3><div class="mc-grid">' +
-      brands.map(b => tile('brand:' + b, b.replace(/ ECU$/, ''), vis.filter(i => i.system === b).length, MC_LOGOS['发动机 ECU'])).join('') + '</div></div>';
+    $('#ecuBody').innerHTML = '<div class="ecu-crumb">ECU资料</div><div class="ecu-h">请选择ECU品牌</div><div class="ecu-grid">' +
+      ECU_PAGE_BRANDS.map(([name, sys, mark]) => {
+        const n = sys ? vis.filter(i => i.system === sys).length : vis.filter(i => (i.title || '').includes(name)).length;
+        return `<button type="button" class="ecu-tile${n ? '' : ' dim'}" data-ecu="brand:${esc(name)}"><i class="ecu-mark">${esc(mark)}</i><span>${esc(name)}</span><em>${n} 份</em></button>`;
+      }).join('') + '</div>';
   } else {
-    const b = _ecuLevel;
-    $('#ecuTitle').textContent = b.replace(/ ECU$/, '') + ' ECU';
+    const name = _ecuLevel;
+    const entry = ECU_PAGE_BRANDS.find(b => b[0] === name) || [name, name + ' ECU'];
+    const sys = entry[1];
+    $('#ecuTitle').textContent = name + ' ECU';
     const counts = {};
-    vis.filter(i => i.system === b && i.systemModel).forEach(i => { counts[i.systemModel] = (counts[i.systemModel] || 0) + 1; });
-    const models = [...new Set([...(SYSTEM_MODELS[b] || []), ...Object.keys(counts)])]
+    if (sys) vis.filter(i => i.system === sys && i.systemModel).forEach(i => { counts[i.systemModel] = (counts[i.systemModel] || 0) + 1; });
+    const models = [...new Set([...(sys ? (SYSTEM_MODELS[sys] || []) : []), ...Object.keys(counts)])]
       .sort((x, y) => (counts[y] || 0) - (counts[x] || 0));
-    const noModel = vis.filter(i => i.system === b && !i.systemModel).length;
-    $('#ecuBody').innerHTML = '<div class="mc-sec"><h3>' + esc(b) + ' 型号</h3><div class="mc-grid">' +
-      models.map(m => tile('model:' + b + '|' + m, m, counts[m] || 0)).join('') +
-      (noModel ? tile('model:' + b + '|', '未标型号', noModel) : '') + '</div></div>';
+    const noModel = sys ? vis.filter(i => i.system === sys && !i.systemModel).length : 0;
+    $('#ecuBody').innerHTML = `<div class="ecu-crumb">ECU资料 &gt; ${esc(name)}</div><div class="ecu-h">请选择${esc(name)}类型</div>` +
+      (models.length ? '<div class="ecu-grid ecu-grid3">' + models.map(m =>
+        `<button type="button" class="ecu-tile${counts[m] ? '' : ' dim'}" data-ecu="model:${esc(sys || '')}|${esc(m)}"><i class="mhimg ecu-chip" style="background-position:66.67% 58.33%"></i><span>${esc(m)}</span><em>${counts[m] || 0} 份</em></button>`).join('') +
+        (noModel ? `<button type="button" class="ecu-tile" data-ecu="model:${esc(sys)}|"><i class="mhimg ecu-chip" style="background-position:66.67% 58.33%"></i><span>未标型号</span><em>${noModel} 份</em></button>` : '') + '</div>'
+        : '<p class="ecu-empty">这个品牌还没有资料，上传时选对应电控系统就会出现在这里。</p>');
   }
   $$('#ecuBody [data-ecu]').forEach(btn => btn.onclick = () => {
     const act = btn.dataset.ecu;

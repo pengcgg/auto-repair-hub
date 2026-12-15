@@ -749,3 +749,17 @@ html.vlock,html.vlock body{overflow:hidden!important}
 }
 
 @media(max-width:860px){.mc-tile.dim{opacity:.45}}
+
+@media(max-width:860px){
+  .ecu-crumb{color:#5eead4;font-size:13px;margin:14px 2px 4px}
+  .ecu-h{font-size:19px;font-weight:700;color:#eaf2fb;margin:4px 2px 14px}
+  .ecu-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .ecu-grid3{grid-template-columns:repeat(3,1fr)}
+  .ecu-tile{display:flex;flex-direction:column;align-items:center;gap:6px;background:#121e2d;border:1px solid #1e3049;border-radius:14px;padding:16px 4px 12px;color:#e6f0fa;font-size:13px;cursor:pointer}
+  .ecu-tile.dim{opacity:.45}
+  .ecu-tile em{font-style:normal;color:#7d93ab;font-size:11px}
+  .ecu-tile span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .ecu-mark{font-style:normal;font-weight:800;font-size:14px;color:#f87171;background:#f8fafc;border-radius:10px;padding:14px 6px;width:88%;text-align:center;white-space:nowrap;overflow:hidden}
+  .ecu-chip{width:64px;height:64px;border-radius:12px;background-image:url(/mh-icons.jpg);background-size:400% 1300%;background-repeat:no-repeat}
+  .ecu-empty{color:#8fb3d9;font-size:14px;line-height:1.7;padding:10px 2px}
+}
