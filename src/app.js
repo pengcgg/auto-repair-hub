@@ -3185,7 +3185,7 @@ function openLevel(spec) {
     const brand = spec.slice(6); const rows = vis.filter(i => i.brand === brand);
     title = brand; crumb = brand;
     body = `<div class="ecu-h">请选择资料类型</div>` + sec('', [tile(listAct({ brand }), '全部资料', rows.length, MC_LOGOS[brand])].concat(countBy(rows, 'kind').map(([v, n]) => tile(listAct({ brand, kind: v }), v, n, MC_LOGOS[v]))))
-      + sec('按车型', countBy(rows, 'series').map(([v, n]) => tile(listAct({ brand, model: v }), v, n, MC_LOGOS[brand])));
+      + sec('按车型', [...rows.reduce((m, i) => { const v = modelOf(i.brand, i.series); if (v) m.set(v, (m.get(v) || 0) + 1); return m; }, new Map()).entries()].sort((a, b) => b[1] - a[1]).map(([v, n]) => tile(listAct({ brand, model: v }), v, n, MC_LOGOS[brand])));
   } else if (spec === 'after') {
     title = '后处理'; crumb = '后处理';
     body = `<div class="ecu-h">请选择供应商</div>` + sec('', countBy(vis, 'after').map(([v, n]) => tile('after:' + v, v, n, MC_LOGOS[v])));
