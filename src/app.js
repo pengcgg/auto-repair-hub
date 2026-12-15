@@ -92,7 +92,7 @@ const ENGINE_MODELS = {
 const ALL_ENGINE_MODELS = Object.keys(ENGINE_MODELS).reduce((a, b) => a.concat(ENGINE_MODELS[b].map(m => ({ v: m, label: b + ' · ' + m }))), []);
 /* 电控系统（二级：大类 → 具体系统；旧资料只有具体系统时，大类按这张表自动归位） */
 const SYSTEM_GROUPS = {
-  '发动机 ECU': ['康明斯 ECU','博世 ECU','德尔福 ECU','潍柴自主 ECU','玉柴自主 ECU','解放自主 ECU'],
+  '发动机 ECU': ['康明斯 ECU','博世 ECU','德尔福 ECU','潍柴自主 ECU','玉柴自主 ECU','解放自主 ECU','电装 ECU','南岳 ECU','威特 ECU','易控 ECU','菱电 ECU','奥易克斯 ECU'],
   '后处理 SCR': ['康明斯 SCR','玉柴 SCR','解放 SCR','博世 SCR'],
   '变速箱 TCU': ['变速箱 TCU','法士特 TCU','采埃孚 TCU','伊顿 TCU','万里扬 TCU'],
   'ABS / ESP': ['ABS / ESP'],
@@ -112,7 +112,7 @@ function systemCatOf(system) {
 }
 /* 电控型号（二级之下的型号：系统 → 型号，康明斯 CM2150 / CM2880 起头；清单外的型号可自由输入，侧栏会自动补上） */
 const SYSTEM_MODELS = {
-  '康明斯 ECU': ['CM2150','CM2220','CM2250','CM2350','CM2450','CM2880','CM850','CM871'],
+  '康明斯 ECU': ['CM2150','CM2220','CM2250','CM2350','CM2450','CM2620','CM2670','CM2880','CM850','CM871','CM876'],
   /* 博世：图片里的 EDC17CV44 / EDC17CV54 / EDC17C81 / EDC17CV41 / EDC17CV43 / EDC17CV53 / EDC17C53 / EDC17C55 / EDC17C04 / EDC17C62 / EDC17C63 / EDC17C49 / EDC17C69 / EDC17CP52 / EDC16UC40 / EDC16C39 / EDC16C41 / EDC16C8 / EDC16CP / EDC15C7 / EDC15M1 / EDC7UC31 / EDC7C1 / EDC7C32 / EDCMS5 / EDCMS6.3 / EDCM5.3 / MD1CE100 / MD1CE108 / MD1CC878 / MD1CS089 / MD1CE868 / MD1CE878 / MD1CS162 / MD1CE101 / MD1CE869 / MD1CS069（“MD1CE868、878”一张图是两个型号） */
   '博世 ECU': ['EDC7','EDC16','EDC17','EDC17CV44','EDC17CV54','MD1','EDC15C7','EDC15M1','EDC16C39','EDC16C41','EDC16C8','EDC16CP','EDC16UC40','EDC17C04','EDC17C49','EDC17C53','EDC17C55','EDC17C62','EDC17C63','EDC17C69','EDC17C81','EDC17CP52','EDC17CV41','EDC17CV43','EDC17CV53','EDC7C1','EDC7C32','EDC7UC31','EDCMS5','EDCMS6.3','EDCM5.3','MD1CC878','MD1CE100','MD1CE101','MD1CE108','MD1CE868','MD1CE869','MD1CE878','MD1CS069','MD1CS089','MD1CS162'],
   /* 德尔福：图片里的 DCM6.24 / DCM7.24 / DCM3.7 / DCM3.2 / DCM3.1 / DCM7.1AP / MT22.1 / MT20 / DDi11两插 / 德尔福-ETC3 / ETC7C三插 / 德尔福三插头 */
@@ -122,7 +122,13 @@ const SYSTEM_MODELS = {
   /* 玉柴自主：图片里的 YCECU100 / 亚新科GD-1-R01 / ECU4PH / TD600 / 玉柴GMS / 玉柴船机（玉柴自主_YCECU100_威特单体泵是 YCECU100 的一个版本，归在 YCECU100 下） */
   '玉柴自主 ECU': ['YCECU100','亚新科GD-1-R01','ECU4PH','TD600','玉柴GMS','玉柴船机'],
   /* 解放自主：图片里的 锡柴自主FEUP / 大柴自主FEUP / FA08 / FA10 / 马牌FEUP */
-  '解放自主 ECU': ['锡柴自主FEUP','大柴自主FEUP','FA08','FA10','马牌FEUP']
+  '解放自主 ECU': ['锡柴自主FEUP','大柴自主FEUP','FA08','FA10','马牌FEUP'],
+  '电装 ECU': ['C31','C32','DC1WC40'],
+  '南岳 ECU': ['R01-R02','R03','R04','单体泵'],
+  '威特 ECU': ['ECU20','ECU25A','ECU25E','ECU30'],
+  '易控 ECU': ['48针脚','80针脚','121针脚'],
+  '菱电 ECU': [],
+  '奥易克斯 ECU': ['AECS_FC34']
 };
 const ALL_SYSTEM_MODELS = Object.keys(SYSTEM_MODELS).reduce((a, b) => a.concat(SYSTEM_MODELS[b].map(m => ({ v: m, label: b + ' · ' + m }))), []);
 /* 资料类型：维修案例笔记 / 保险盒（保险丝·继电器）定义 */
@@ -248,7 +254,16 @@ function normalizeItem(it) {
     const t = (it.title || '') + ' ' + (it.fileName || '');
     const alias = /博士\s*C44/i.test(t) ? 'EDC17CV44' : /博士\s*C41/i.test(t) ? 'EDC17CV41' : /博士\s*C40/i.test(t) ? 'EDC16UC40' : '';
     if (alias) { it.systemCat = '发动机 ECU'; it.system = '博世 ECU'; it.systemModel = alias; }
-    if (!it.kind && it.systemCat === '发动机 ECU' && /博士|博世|EDC|MD1/i.test(t)) it.kind = 'ECU原理图';
+    // 电装/南岳/威特/易控/菱电/奥易克斯：标题写明品牌就归对应 ECU（盖过锡柴/玉柴等发动机名误认）
+    const ecuBrand = /电装/.test(t) ? '电装 ECU' : /南岳/.test(t) ? '南岳 ECU' : /威特/.test(t) ? '威特 ECU'
+      : /易控/.test(t) ? '易控 ECU' : /菱电/.test(t) ? '菱电 ECU' : /奥易克斯/.test(t) ? '奥易克斯 ECU' : '';
+    if (ecuBrand) { it.systemCat = '发动机 ECU'; it.system = ecuBrand; if (!/C31|C32|DC1WC40|R0|单体泵|ECU\d|针脚|FC34/i.test(it.systemModel || '')) it.systemModel = ''; }
+    if (/德尔福\s*(7\.24|6\.24|3\.2|3\.7|3\.1|7\.1)/.test(t)) { it.systemCat = '发动机 ECU'; it.system = '德尔福 ECU'; it.systemModel = 'DCM' + t.match(/德尔福\s*([0-9.]+)/)[1]; }
+    const cmM = t.match(/CM(2620|2670|876)/i);
+    if (cmM && /康明斯/.test(t)) { it.systemCat = '发动机 ECU'; it.system = '康明斯 ECU'; it.systemModel = 'CM' + cmM[1]; }
+    if (/博世\s*1CE100/i.test(t)) { it.systemCat = '发动机 ECU'; it.system = '博世 ECU'; it.systemModel = 'MD1CE100'; }
+    if (!it.kind && it.systemCat === '后处理 SCR') it.kind = 'SCR原理图';
+    if (!it.kind && it.systemCat === '发动机 ECU') it.kind = 'ECU原理图';
     // 标题里写了型号但没填型号字段的，按型号清单补上（如天龙 EDC17CV44 整车图）
     if (it.system && !it.systemModel && typeof SYSTEM_MODELS !== 'undefined' && SYSTEM_MODELS[it.system]) {
       const hit = SYSTEM_MODELS[it.system].filter(m => modelMatch(t, m)).sort((a, b) => b.length - a.length)[0];
@@ -1621,6 +1636,12 @@ const ECU_BRANDS = [
   ['博世', ['博世', 'bosch', 'edc17', 'edc17cv44', 'edc17cv54', 'edc7', 'edc16', 'md1', 'edc15c7', 'edc15m1', 'edc16c39', 'edc16c41', 'edc16c8', 'edc16cp', 'edc16uc40', 'edc17c04', 'edc17c49', 'edc17c53', 'edc17c55', 'edc17c62', 'edc17c63', 'edc17c69', 'edc17c81', 'edc17cp52', 'edc17cv41', 'edc17cv43', 'edc17cv53', 'edc7c1', 'edc7c32', 'edc7uc31', 'edcms5', 'edcms6.3', 'edcm5.3', 'md1cc878', 'md1ce100', 'md1ce101', 'md1ce108', 'md1ce868', 'md1ce869', 'md1ce878', 'md1cs069', 'md1cs089', 'md1cs162']],
   ['德尔福', ['德尔福', 'delphi', 'dcm3.1', 'dcm3.2', 'dcm3.3', 'dcm3.7', 'dcm6.2', 'dcm6.24', 'dcm7.1', 'dcm7.1ap', 'dcm7.24', 'mt20', 'mt22.1', 'ddi11', 'etc3', 'etc7c']],
   ['潍柴自主', ['潍柴', 'weichai', 'wp10', 'wp12', 'wp13', 'wd615', 'wise10a', 'wise10b', 'wise10d', 'wise11', 'wise12a', 'wise12b', 'wise13a', 'wise13b', 'wise13c', 'wise13d', 'wise13e', 'wise13g', 'wise13h', 'wise13j', 'wise15', 'wise15c', 'wise17', 'wise18a']],
+  ['电装', ['电装', 'denso']],
+  ['南岳', ['南岳']],
+  ['威特', ['威特']],
+  ['易控', ['易控', 'ectek']],
+  ['菱电', ['菱电']],
+  ['奥易克斯', ['奥易克斯']],
   ['玉柴自主', ['玉柴', 'yuchai', 'yc6', 'yc4', 'ycecu100', 'ecu4ph', 'td600', '玉柴gms', '玉柴船机', '亚新科', 'gd-1-r01']],
   ['解放自主', ['解放自主', '锡柴', 'ca6dl', 'feup', 'fa08', 'fa10']]
 ];
@@ -3226,9 +3247,9 @@ function openLevel(spec) {
 const ECU_MODEL_IMG = { 'EDC17CV44':0,'EDC17CV54':1,'EDC17C81':2,'MD1CE100':3,'MD1CE108':4,'EDC17CV41':5,'EDC7UC31':6,'MD1CC878':7,'EDC17C53':8,'EDC17C55':9,'EDC17C04':10,'EDC16UC40':11 };
 const ECU_PAGE_BRANDS = [
   ['博世','博世 ECU','BOSCH'],['康明斯','康明斯 ECU','Cummins'],['潍柴自主','潍柴自主 ECU','潍柴动力'],['辽宁新风',null,'NEWIND'],
-  ['钧风电控',null,'钧风'],['天然气',null,'CNG'],['电装',null,'DENSO'],['解放自主','解放自主 ECU','解放动力'],
-  ['德尔福','德尔福 ECU','DELPHI'],['玉柴自主','玉柴自主 ECU','玉柴动力'],['南岳',null,'南岳'],['易控',null,'ECTEK'],
-  ['威特',null,'威特'],['沃尔沃',null,'VOLVO'],['龙口龙泵',null,'LONGBENG'],['威孚金宁',null,'威孚金宁'],
+  ['钧风电控',null,'钧风'],['天然气',null,'CNG'],['电装','电装 ECU','DENSO'],['解放自主','解放自主 ECU','解放动力'],
+  ['德尔福','德尔福 ECU','DELPHI'],['玉柴自主','玉柴自主 ECU','玉柴动力'],['南岳','南岳 ECU','南岳'],['易控','易控 ECU','ECTEK'],
+  ['威特','威特 ECU','威特'],['沃尔沃',null,'VOLVO'],['龙口龙泵',null,'LONGBENG'],['威孚金宁',null,'威孚金宁'],
   ['伟世通',null,'Visteon'],['大陆马牌',null,'Continental'],['三菱',null,'FUSO'],['日野',null,'HINO'],
   ['西门子',null,'SIEMENS'],['奔驰',null,'Mercedes'],['东方红',null,'东方红'],['卡特彼勒',null,'CAT']
 ];
