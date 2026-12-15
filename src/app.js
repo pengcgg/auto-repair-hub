@@ -3077,13 +3077,14 @@ $('#dFull').onclick = () => openViewer(S.cur);
  * 首页=一级，分类页/列表=二级，资料详情=三级。每次进下一级 pushState 存快照，
  * 按后退键 popstate 按快照恢复上一级，而不是直接退出网站。 */
 let _navRestoring = false;
+let _ecuLevel = null;
 function navSnap(extra) {
   return Object.assign({
     nav: S.nav, q: S.q, showAll: !!S.showAll,
     brand: S.brand, model: S.model, engine: S.engine, engineModel: S.engineModel,
     systemCat: S.systemCat, system: S.system, systemModel: S.systemModel,
     after: S.after, afterModel: S.afterModel, kind: S.kind,
-    cats: !$('#mCats').hidden, detail: null
+    cats: !$('#mCats').hidden, ecu: ($('#mEcu') && !$('#mEcu').hidden) ? _ecuLevel : null, detail: null
   }, extra || {});
 }
 function navPush(extra) {
@@ -3103,6 +3104,7 @@ window.addEventListener('popstate', (e) => {
     const qEl = $('#q'); if (qEl) qEl.value = S.q;
     render();
     if (snap.cats) openCats(); else $('#mCats').hidden = true;
+    if (snap.ecu) openEcu(snap.ecu); else $('#mEcu').hidden = true;
     if (snap.detail) openDetail(snap.detail);
     else if (!$('#mDetail').hidden) closeDetail();
     window.scrollTo(0, 0);
@@ -3117,6 +3119,7 @@ function mhGo(act) {
   if (act === 'fuse') { openFuseList(); return; }
   if (act === 'upload') { $('#btnUpload').click(); return; }
   if (act === 'cats') { openCats(); return; }
+  if (act === 'ecu') { openEcu(); return; }
   if (act === 'recent') { clear(); S.nav = 'recent'; render(); window.scrollTo(0, 0); navPush(); return; }
   clear();
   if (act === 'all') S.showAll = true;
@@ -3125,6 +3128,7 @@ function mhGo(act) {
   else if (act.startsWith('syscat:')) S.systemCat = act.slice(7);
   else if (act.startsWith('engine:')) S.engine = act.slice(7);
   else if (act.startsWith('after:')) S.after = act.slice(6);
+  else if (act.startsWith('sysmodel:')) { const [sys, mod] = act.slice(9).split('|'); S.systemCat = '发动机 ECU'; S.system = sys; S.systemModel = mod; }
   render(); window.scrollTo(0, 0); navPush();
 }
 /* 全部分类：单独一页（品牌商标宫格 + 各分类分区），不弹侧栏 */
@@ -3136,7 +3140,7 @@ function openCats() {
   const sec = (title, rows) => rows.length ? `<div class="mc-sec"><h3>${title}</h3><div class="mc-grid">${rows.join('')}</div></div>` : '';
   $('#mcBody').innerHTML =
     sec('柴油车型 · 品牌', count('brand').map(([v, n]) => tile('brand:' + v, v, n, MC_LOGOS[v]))) +
-    sec('资料类型', count('kind').map(([v, n]) => tile('kind:' + v, v, n, MC_LOGOS[v]))) +
+    sec('资料类型', [tile('ecu', 'ECU资料', vis.filter(i => i.systemCat === '发动机 ECU').length, MC_LOGOS['发动机 ECU'])].concat(count('kind').map(([v, n]) => tile('kind:' + v, v, n, MC_LOGOS[v])))) +
     sec('电控系统', count('systemCat').map(([v, n]) => tile('syscat:' + v, v, n, MC_LOGOS[v]))) +
     sec('发动机品牌', count('engine').map(([v, n]) => tile('engine:' + v, v, n, MC_LOGOS[v]))) +
     sec('后处理供应商', count('after').map(([v, n]) => tile('after:' + v, v, n, MC_LOGOS[v])));
@@ -3145,6 +3149,44 @@ function openCats() {
   $('#mcBody').scrollTop = 0;
   navPush();
 }
+
+/* ECU资料：品牌页 → 型号页 → 该型号资料列表 */
+function openEcu(level) {
+  _ecuLevel = level || 'brands';
+  const vis = S.items.filter(i => !isHiddenFromHome(i));
+  const brands = SYSTEM_GROUPS['发动机 ECU'];
+  const tile = (act, name, n, logo) => `<button type="button" class="mc-tile${n ? '' : ' dim'}" data-ecu="${esc(act)}">${logo ? `<i class="mhimg" style="background-position:${logo}"></i>` : `<i class="mc-txt">${esc(name.slice(0, 2))}</i>`}<span>${esc(name)}</span><em>${n} 份</em></button>`;
+  if (_ecuLevel === 'brands') {
+    $('#ecuTitle').textContent = 'ECU资料';
+    $('#ecuBody').innerHTML = '<div class="mc-sec"><h3>ECU 品牌</h3><div class="mc-grid">' +
+      brands.map(b => tile('brand:' + b, b.replace(/ ECU$/, ''), vis.filter(i => i.system === b).length, MC_LOGOS['发动机 ECU'])).join('') + '</div></div>';
+  } else {
+    const b = _ecuLevel;
+    $('#ecuTitle').textContent = b.replace(/ ECU$/, '') + ' ECU';
+    const counts = {};
+    vis.filter(i => i.system === b && i.systemModel).forEach(i => { counts[i.systemModel] = (counts[i.systemModel] || 0) + 1; });
+    const models = [...new Set([...(SYSTEM_MODELS[b] || []), ...Object.keys(counts)])]
+      .sort((x, y) => (counts[y] || 0) - (counts[x] || 0));
+    const noModel = vis.filter(i => i.system === b && !i.systemModel).length;
+    $('#ecuBody').innerHTML = '<div class="mc-sec"><h3>' + esc(b) + ' 型号</h3><div class="mc-grid">' +
+      models.map(m => tile('model:' + b + '|' + m, m, counts[m] || 0)).join('') +
+      (noModel ? tile('model:' + b + '|', '未标型号', noModel) : '') + '</div></div>';
+  }
+  $$('#ecuBody [data-ecu]').forEach(btn => btn.onclick = () => {
+    const act = btn.dataset.ecu;
+    if (act.startsWith('brand:')) openEcu(act.slice(6));
+    else {
+      const [sys, mod] = act.slice(6).split('|');
+      if (!mod) { $('#mEcu').hidden = true; mhGo('syscat:发动机 ECU'); S.system = sys; render(); navPush(); return; }
+      $('#mEcu').hidden = true;
+      mhGo('sysmodel:' + sys + '|' + mod);
+    }
+  });
+  $('#mEcu').hidden = false;
+  $('#ecuBody').scrollTop = 0;
+  navPush();
+}
+$('#ecuBack').onclick = () => { if (history.state && history.state.rh && history.state.rh.ecu) history.back(); else $('#mEcu').hidden = true; };
 $('#mcBack').onclick = () => { if (history.state && history.state.rh && history.state.rh.cats) history.back(); else $('#mCats').hidden = true; };
 $('#btnSideClose').onclick = () => $('#sidebar').classList.remove('open');
 /* 底部导航自动隐藏：往下滑藏、往上滑回；侧栏打开时也藏，不挡分类 */
@@ -3165,7 +3207,7 @@ $('#mhUpdate').onclick = () => mhGo('recent');
 $$('#mHome [data-mh]').forEach(b => b.onclick = () => mhGo(b.dataset.mh));
 $$('#mTabbar [data-mt]').forEach(b => b.onclick = () => {
   $$('#mTabbar [data-mt]').forEach(x => x.classList.toggle('on', x === b));
-  if (b.dataset.mt !== 'cats') $('#mCats').hidden = true;
+  if (b.dataset.mt !== 'cats') { $('#mCats').hidden = true; $('#mEcu').hidden = true; }
   mhGo(b.dataset.mt);
 });
 $$('.node[data-nav]').forEach(n => n.onclick = () => { S.nav = n.dataset.nav; S.brand = S.model = S.engine = S.engineModel = S.systemCat = S.system = S.systemModel = S.after = S.afterModel = S.kind = null; S.openBrand = S.openEngine = S.openSystem = S.openSysModel = S.openAfter = null; render(); if (innerWidth <= 860) $('#sidebar').classList.remove('open'); });
