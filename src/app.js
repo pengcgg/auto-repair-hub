@@ -3131,13 +3131,14 @@ function mhGo(act) {
   if (act === 'cats') { openCats(); return; }
   if (act === 'ecu') { openEcu(); return; }
   if (act === 'recent') { clear(); S.nav = 'recent'; render(); window.scrollTo(0, 0); navPush(); return; }
+  if (act === 'all') { openLevel('all'); return; }
+  if (act.startsWith('kind:')) { openLevel(act); return; }
+  if (act.startsWith('brand:')) { openLevel(act); return; }
+  if (act.startsWith('engine:')) { openLevel(act); return; }
+  if (act.startsWith('after:')) { openLevel(act); return; }
+  if (act.startsWith('syscat:')) { openLevel(act.slice(7) === '后处理 SCR' ? 'after' : act); return; }
   clear();
-  if (act === 'all') S.showAll = true;
-  else if (act.startsWith('kind:')) S.kind = act.slice(5);
-  else if (act.startsWith('brand:')) S.brand = act.slice(6);
-  else if (act.startsWith('syscat:')) S.systemCat = act.slice(7);
-  else if (act.startsWith('engine:')) S.engine = act.slice(7);
-  else if (act.startsWith('after:')) S.after = act.slice(6);
+  if (act.startsWith('list:')) { new URLSearchParams(act.slice(5)).forEach((v, k) => { S[k] = v; }); if (!Object.keys(S).some(k => S[k] && ['brand','kind','systemCat','after','engine'].includes(k))) S.showAll = true; }
   else if (act.startsWith('sysmodel:')) { const [sys, mod] = act.slice(9).split('|'); S.systemCat = '发动机 ECU'; S.system = sys; S.systemModel = mod; }
   render(); window.scrollTo(0, 0); navPush();
 }
@@ -3160,6 +3161,60 @@ function openCats() {
   navPush();
 }
 
+
+/* 通用逐级页：每个入口先到二级分类页，再到资料列表（复用 ECU 页容器） */
+function openLevel(spec) {
+  _ecuLevel = 'L:' + spec;
+  const vis = S.items.filter(i => !isHiddenFromHome(i));
+  const countBy = (rows, key) => { const m = new Map(); rows.forEach(i => { const v = i[key]; if (v) m.set(v, (m.get(v) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+  const tile = (act, name, n, logo) => `<button type="button" class="mc-tile" data-lv="${esc(act)}">${logo ? `<i class="mhimg" style="background-position:${logo}"></i>` : `<i class="mc-txt">${esc(name.slice(0, 2))}</i>`}<span>${esc(name)}</span><em>${n} 份</em></button>`;
+  const sec = (title, rows) => rows.length ? `<div class="mc-sec"><h3>${title}</h3><div class="mc-grid">${rows.join('')}</div></div>` : '';
+  const listAct = (obj) => 'list:' + new URLSearchParams(obj).toString();
+  let title = '', crumb = '', body = '';
+  if (spec === 'all') {
+    title = '全部资料'; crumb = '全部资料';
+    body = sec('资料类型', [tile('ecu', 'ECU资料', vis.filter(i => i.systemCat === '发动机 ECU').length, MC_LOGOS['发动机 ECU'])].concat(countBy(vis, 'kind').map(([v, n]) => tile('kind:' + v, v, n, MC_LOGOS[v]))))
+      + sec('柴油车型 · 品牌', countBy(vis, 'brand').map(([v, n]) => tile('brand:' + v, v, n, MC_LOGOS[v])))
+      + sec('电控系统', countBy(vis, 'systemCat').map(([v, n]) => tile('syscat:' + v, v, n, MC_LOGOS[v])));
+  } else if (spec.startsWith('kind:')) {
+    const kind = spec.slice(5); const rows = vis.filter(i => i.kind === kind);
+    title = kind; crumb = kind;
+    body = `<div class="ecu-h">请选择品牌</div>` + sec('', [tile(listAct({ kind }), '全部' + kind, rows.length, MC_LOGOS[kind])].concat(countBy(rows, 'brand').map(([v, n]) => tile(listAct({ kind, brand: v }), v, n, MC_LOGOS[v]))))
+      + sec('按电控系统', countBy(rows, 'systemCat').map(([v, n]) => tile(listAct({ kind, systemCat: v }), v, n, MC_LOGOS[v])));
+  } else if (spec.startsWith('brand:')) {
+    const brand = spec.slice(6); const rows = vis.filter(i => i.brand === brand);
+    title = brand; crumb = brand;
+    body = `<div class="ecu-h">请选择资料类型</div>` + sec('', [tile(listAct({ brand }), '全部资料', rows.length, MC_LOGOS[brand])].concat(countBy(rows, 'kind').map(([v, n]) => tile(listAct({ brand, kind: v }), v, n, MC_LOGOS[v]))))
+      + sec('按车型', countBy(rows, 'series').map(([v, n]) => tile(listAct({ brand, model: v }), v, n, MC_LOGOS[brand])));
+  } else if (spec === 'after') {
+    title = '后处理'; crumb = '后处理';
+    body = `<div class="ecu-h">请选择供应商</div>` + sec('', countBy(vis, 'after').map(([v, n]) => tile('after:' + v, v, n, MC_LOGOS[v])));
+  } else if (spec.startsWith('after:')) {
+    const after = spec.slice(6); const rows = vis.filter(i => i.after === after);
+    title = after; crumb = '后处理 > ' + after;
+    body = `<div class="ecu-h">请选择型号</div>` + sec('', [tile(listAct({ after }), '全部型号', rows.length, MC_LOGOS[after])].concat(countBy(rows, 'afterModel').map(([v, n]) => tile(listAct({ after, afterModel: v }), v, n, MC_LOGOS[after]))));
+  } else if (spec.startsWith('syscat:')) {
+    const cat = spec.slice(7); const rows = vis.filter(i => i.systemCat === cat);
+    title = cat; crumb = cat;
+    body = `<div class="ecu-h">请选择系统</div>` + sec('', [tile(listAct({ systemCat: cat }), '全部' + cat, rows.length, MC_LOGOS[cat])].concat(countBy(rows, 'system').map(([v, n]) => tile(listAct({ systemCat: cat, system: v }), v, n, MC_LOGOS[cat]))));
+  } else if (spec.startsWith('engine:')) {
+    const engine = spec.slice(7); const rows = vis.filter(i => i.engine === engine);
+    title = engine; crumb = engine;
+    body = `<div class="ecu-h">请选择机型</div>` + sec('', [tile(listAct({ engine }), '全部资料', rows.length, MC_LOGOS[engine])].concat(countBy(rows, 'engineModel').map(([v, n]) => tile(listAct({ engine, engineModel: v }), v, n, MC_LOGOS[engine]))));
+  }
+  $('#ecuTitle').textContent = title;
+  $('#ecuBody').innerHTML = `<div class="ecu-crumb">${esc(crumb)}</div>` + body;
+  $$('#ecuBody [data-lv]').forEach(b => b.onclick = () => {
+    const act = b.dataset.lv;
+    if (act.startsWith('list:')) { $('#mEcu').hidden = true; mhGo(act); }
+    else if (act === 'ecu') openEcu();
+    else openLevel(act);
+  });
+  $('#mEcu').hidden = false;
+  $('#ecuBody').scrollTop = 0;
+  navPush();
+}
+
 /* ECU资料：品牌页 → 型号页 → 该型号资料列表（仿卡修专家逐级页） */
 const ECU_MODEL_IMG = { 'EDC17CV44':0,'EDC17CV54':1,'EDC17C81':2,'MD1CE100':3,'MD1CE108':4,'EDC17CV41':5,'EDC7UC31':6,'MD1CC878':7,'EDC17C53':8,'EDC17C55':9,'EDC17C04':10,'EDC16UC40':11 };
 const ECU_PAGE_BRANDS = [
@@ -3171,6 +3226,7 @@ const ECU_PAGE_BRANDS = [
   ['西门子',null,'SIEMENS'],['奔驰',null,'Mercedes'],['东方红',null,'东方红'],['卡特彼勒',null,'CAT']
 ];
 function openEcu(level) {
+  if (level && String(level).startsWith('L:')) { openLevel(String(level).slice(2)); return; }
   _ecuLevel = level || 'brands';
   const vis = S.items.filter(i => !isHiddenFromHome(i));
   if (_ecuLevel === 'brands') {
