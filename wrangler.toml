@@ -40,3 +40,7 @@ simple = { limit = 20, period = 60 }
 name = "RL_FILE"
 namespace_id = "1003"
 simple = { limit = 300, period = 60 }
+
+# Workers AI：服务端识别图片标题
+[ai]
+binding = "AI"

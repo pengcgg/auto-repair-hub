@@ -586,6 +586,44 @@ async function doB2Backup(env) {
 }
 
 /* ---------- 主逻辑 ---------- */
+
+/* AI 识别图片标题：Workers AI 视觉模型在服务端逐批跑，手机点一下启动就能关浏览器 */
+const OCR_STATE_KEY = '_meta/ocr-title-state.json';
+async function doOcrTitles(env, batch) {
+  const idx = await loadIndex(env);
+  const targets = (idx.items || []).filter(it => /\.(jpe?g|png|webp)$/i.test(it.fileName || '') && !String(it.note || '').includes('[已识别标题]'))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  let done = 0, updated = 0;
+  for (const it of targets.slice(0, batch || 5)) {
+    let title = '';
+    try {
+      const obj = (it.thumb && await env.BUCKET.get('thumbs/' + it.id + '.jpg')) || ((it.size || 0) < 6000000 ? await env.BUCKET.get(it.key) : null);
+      if (obj) {
+        const bytes = [...new Uint8Array(await obj.arrayBuffer())];
+        const r = await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
+          prompt: '这是柴油车维修资料图片。只输出图片顶部或最醒目的标题文字原文，不要解释。没有明确标题就只输出 NONE。',
+          image: bytes, max_tokens: 80
+        });
+        const text = String((r && (r.response || r.result)) || '').replace(/\s+/g, '').trim();
+        if (text && text !== 'NONE' && text.length >= 5 && text.length <= 60 && /[\u4e00-\u9fa5]/.test(text)) title = text;
+      }
+    } catch {}
+    await mutateIndex(env, ix => {
+      const cur = ix.items.find(x => x.id === it.id);
+      if (!cur) return null;
+      if (title && title !== cur.title) { cur.title = title; cur.fileName = fileNameFromTitle(title, cur.fileName); updated++; }
+      cur.note = ((cur.note || '') + ' [已识别标题]').trim();
+      cur.updatedAt = new Date().toISOString();
+      return cur;
+    });
+    done++;
+  }
+  const remaining = Math.max(0, targets.length - done);
+  const state = { enabled: remaining > 0, remaining, updated, at: new Date().toISOString() };
+  try { await env.BUCKET.put(OCR_STATE_KEY, JSON.stringify(state)); } catch {}
+  return state;
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -617,6 +655,17 @@ export default {
       if (p === '/api/b2-backup' && req.method === 'POST') {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
         try { return json(await doB2Backup(env)); } catch (e) { return json({ error: String(e.message || e) }, 502); }
+      }
+      if (p === '/api/ocr-titles') {
+        if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
+        if (req.method === 'POST') {
+          try { await env.BUCKET.put(OCR_STATE_KEY, JSON.stringify({ enabled: true, at: new Date().toISOString() })); } catch {}
+          ctx.waitUntil(doOcrTitles(env, 5).catch(() => {}));
+          return json({ ok: true, started: true });
+        }
+        let st = null;
+        try { const o = await env.BUCKET.get(OCR_STATE_KEY); if (o) st = await o.json(); } catch {}
+        return json({ state: st });
       }
       if (p === '/api/monitor') {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
@@ -1250,6 +1299,11 @@ export default {
   /* 定时触发：每天备份一次索引（wrangler.toml [triggers] 里配时间） */
   async scheduled(event, env, ctx) {
     if (event.cron === '0 18 * * *') ctx.waitUntil(doBackup(env).catch(() => { }));
-    else ctx.waitUntil(doB2Backup(env).catch(() => { }));
+    else {
+      ctx.waitUntil(doB2Backup(env).catch(() => { }));
+      ctx.waitUntil((async () => {
+        try { const o = await env.BUCKET.get(OCR_STATE_KEY); const st = o ? await o.json() : null; if (st && st.enabled) await doOcrTitles(env, 5); } catch {}
+      })());
+    }
   }
 };

@@ -3419,56 +3419,15 @@ $('#btnThumbs').onclick = async () => {
   toast(`缩略图生成完成：成功 ${ok} 张${skip ? `，跳过 ${skip} 张` : ''}`);
 };
 
-/* 识别图片标题：浏览器里 OCR 图片顶部标题文字，确认后填进资料标题；图里没标题的跳过 */
-let _ocring = false;
+/* 识别图片标题：服务端 AI 逐批跑，点一下启动就能关浏览器 */
 $('#btnOcrTitle').onclick = async () => {
-  if (_ocring) return;
   if (!S.key) { openAuth(); return; }
-  const targets = S.items.filter(it => it.fileName && fileKind(it.fileName, it.fileType || '').k === 'img' && !String(it.note || '').includes('[已识别标题]'))
-    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0, 120);
-  if (!targets.length) { toast('没有待识别的图片'); return; }
-  if (!confirm(`识别最近 ${targets.length} 张图片顶部的标题文字？\n逐张下载原图在浏览器里识别，识别结果会先列出来给你确认，确认后才改标题。建议电脑上做。`)) return;
-  _ocring = true;
-  const btn = $('#btnOcrTitle'); const old = btn.textContent; btn.disabled = true;
   try {
-    if (!window.Tesseract) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
-    btn.textContent = '🔤 加载识别引擎…';
-    const worker = await Tesseract.createWorker(['chi_sim', 'eng']);
-    const proposals = [];
-    for (let i = 0; i < targets.length; i++) {
-      const it = targets[i];
-      btn.textContent = `🔤 识别中 ${i + 1}/${targets.length}`;
-      try {
-        const r = await fetch('/api/file/' + it.id);
-        if (!r.ok) continue;
-        const bmp = await createImageBitmap(await r.blob());
-        const cropH = Math.max(80, Math.floor(bmp.height * 0.22));
-        const scale = Math.min(2, 1600 / bmp.width);
-        const cv = document.createElement('canvas');
-        cv.width = Math.floor(bmp.width * scale); cv.height = Math.floor(cropH * scale);
-        cv.getContext('2d').drawImage(bmp, 0, 0, bmp.width, cropH, 0, 0, cv.width, cv.height);
-        const { data } = await worker.recognize(cv);
-        const lines = String(data.text || '').split(/\n/).map(x => x.replace(/\s+/g, '').trim())
-          .filter(x => x.length >= 5 && x.length <= 60 && /[\u4e00-\u9fa5]/.test(x) && (x.match(/[\u4e00-\u9fa5A-Za-z0-9]/g) || []).length / x.length > 0.7);
-        const title = lines.sort((a, b) => b.length - a.length)[0] || '';
-        if (title && title !== it.title) proposals.push({ it, title });
-      } catch {}
-    }
-    await worker.terminate();
-    if (!proposals.length) { toast('没识别到可用的标题文字，标题保持不变'); return; }
-    const preview = proposals.slice(0, 20).map(p => `「${p.it.title}」→「${p.title}」`).join('\n');
-    if (!confirm(`识别到 ${proposals.length} 条标题，先看前 ${Math.min(20, proposals.length)} 条：\n\n${preview}\n\n确认把这些填进资料标题吗？`)) return;
-    let ok = 0;
-    for (const p of proposals) {
-      btn.textContent = `🔤 写入中 ${ok + 1}/${proposals.length}`;
-      const r = await fetch('/api/items/' + p.it.id, {
-        method: 'PATCH', headers: { 'x-admin-key': S.key, 'content-type': 'application/json' },
-        body: JSON.stringify({ title: p.title, note: ((p.it.note || '') + ' [已识别标题]').trim() })
-      });
-      if (r.ok) { p.it.title = p.title; ok++; }
-    }
-    render();
-    toast(`标题识别完成：更新 ${ok} 条`);
-  } catch (e) { toast('识别失败：' + (e.message || e), true); }
-  btn.disabled = false; btn.textContent = old; _ocring = false;
+    const st = await (await fetch('/api/ocr-titles', { headers: { 'x-admin-key': S.key } })).json().catch(() => ({}));
+    if (st.state && st.state.enabled) { toast(`AI 正在后台识别标题，还剩约 ${st.state.remaining ?? '?'} 张，可以关浏览器`); return; }
+    if (!confirm('用 AI 在服务端识别最近图片的标题文字？\n点确定后后台逐批跑，手机可以关浏览器，跑完标题自动更新。')) return;
+    const r = await fetch('/api/ocr-titles', { method: 'POST', headers: { 'x-admin-key': S.key } });
+    if (!r.ok) throw new Error('启动失败');
+    toast('已启动 AI 后台识别标题，可以关浏览器了，过阵子刷新看');
+  } catch (e) { toast('启动失败：' + (e.message || e), true); }
 };
