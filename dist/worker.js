@@ -607,7 +607,7 @@ async function doOcrTitles(env, batch) {
         let bin = '';
         for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
         const dataUrl = 'data:image/png;base64,' + btoa(bin);
-        const ask = () => env.AI.run('@cf/qwen/qwen3.8-27b', {
+        const ask = () => env.AI.run('@cf/meta/llama-4-scout-17b-16e-instruct', {
           messages: [{ role: 'user', content: [
             { type: 'text', text: 'Read the title text at the top of this Chinese diesel repair diagram. Output only that title text itself, exactly as printed. Do not add any prefix, explanation or markdown. If there is no clear title, output only NONE.' },
             { type: 'image_url', image_url: { url: dataUrl } }
@@ -618,7 +618,7 @@ async function doOcrTitles(env, batch) {
         try { r = await ask(); }
         catch (e) {
           if (/agree|license|terms/i.test(String(e && e.message || e))) {
-            await env.AI.run('@cf/qwen/qwen3.8-27b', { prompt: 'agree' });
+            await env.AI.run('@cf/meta/llama-4-scout-17b-16e-instruct', { prompt: 'agree' });
             r = await ask();
           } else throw e;
         }
@@ -1325,10 +1325,10 @@ export default {
       ctx.waitUntil(doB2Backup(env).catch(() => { }));
       ctx.waitUntil((async () => {
         try {
-          const fixMark = await env.BUCKET.get('_meta/ocr-qwen-fix-20261216.txt');
+          const fixMark = await env.BUCKET.get('_meta/ocr-scout-fix-20261216.txt');
           if (!fixMark) {
             await mutateIndex(env, ix => { for (const it of ix.items) { if (String(it.createdAt || '') > '2026-12-15T13:00' && String(it.note || '').includes('[已识别标题]') && !String(it.note || '').includes('[原标题：')) it.note = String(it.note).replace(/\[已识别标题\]/g, '').trim(); } return 1; });
-            await env.BUCKET.put('_meta/ocr-qwen-fix-20261216.txt', new Date().toISOString());
+            await env.BUCKET.put('_meta/ocr-scout-fix-20261216.txt', new Date().toISOString());
           }
           const o = await env.BUCKET.get(OCR_STATE_KEY); const st = o ? await o.json() : null; if (st && st.enabled) await doOcrTitles(env, 5);
         } catch {}
