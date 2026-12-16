@@ -594,7 +594,7 @@ async function doB2Backup(env) {
 const OCR_STATE_KEY = '_meta/ocr-title-state.json';
 async function doOcrTitles(env, batch) {
   const idx = await loadIndex(env);
-  const targets = (idx.items || []).filter(it => /\.(jpe?g|png|webp)$/i.test(it.fileName || '') && String(it.createdAt || '') > '2026-12-15T13:00' && !String(it.note || '').includes('[已识别标题]'))
+  const targets = (idx.items || []).filter(it => (/\.(jpe?g|png|webp)$/i.test(it.fileName || '') || !/\.[a-z0-9]+$/i.test(it.fileName || '')) && String(it.createdAt || '') > '2026-12-15T13:00' && !String(it.note || '').includes('[已识别标题]'))
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   let done = 0, updated = 0;
   for (const it of targets.slice(0, batch || 5)) {
