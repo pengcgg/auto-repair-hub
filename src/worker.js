@@ -600,11 +600,25 @@ async function doOcrTitles(env, batch) {
       const obj = (it.size || 0) < 8000000 ? await env.BUCKET.get(it.key) : (it.thumb ? await env.BUCKET.get('thumbs/' + it.id + '.jpg') : null);
       if (!obj) failed = true;
       if (obj) {
-        const bytes = [...new Uint8Array(await obj.arrayBuffer())];
-        const r = await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
-          prompt: '这是柴油车维修资料图片。只输出图片顶部或最醒目的标题文字原文，不要解释。没有明确标题就只输出 NONE。',
-          image: bytes, max_tokens: 80
+        const buf = new Uint8Array(await obj.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
+        const dataUrl = 'data:image/png;base64,' + btoa(bin);
+        const ask = () => env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
+          messages: [{ role: 'user', content: [
+            { type: 'text', text: '这是柴油车维修资料图片。只输出图片顶部或最醒目的标题文字原文，不要解释。没有明确标题就只输出 NONE。' },
+            { type: 'image_url', image_url: { url: dataUrl } }
+          ] }],
+          max_tokens: 80
         });
+        let r;
+        try { r = await ask(); }
+        catch (e) {
+          if (/agree|license|terms/i.test(String(e && e.message || e))) {
+            await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', { prompt: 'agree' });
+            r = await ask();
+          } else throw e;
+        }
         const text = String((r && (r.response || r.result)) || '').replace(/\s+/g, '').trim();
         if (text && text !== 'NONE' && text.length >= 5 && text.length <= 60 && /[\u4e00-\u9fa5]/.test(text)) title = text;
       }
