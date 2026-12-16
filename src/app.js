@@ -3158,6 +3158,7 @@ function mhGo(act) {
   if (act === 'cal') { $('#btnCal').click(); return; }
   if (act === 'fuse') { openFuseList(); return; }
   if (act === 'upload') { $('#btnUpload').click(); return; }
+  if (act === 'ocr') { $('#btnOcrTitle').click(); return; }
   if (act === 'cats') { openCats(); return; }
   if (act === 'ecu') { openEcu(); return; }
   if (act === 'recent') { clear(); S.nav = 'recent'; render(); window.scrollTo(0, 0); navPush(); return; }
