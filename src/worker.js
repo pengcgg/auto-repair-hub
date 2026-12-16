@@ -606,7 +606,7 @@ async function doOcrTitles(env, batch) {
         const dataUrl = 'data:image/png;base64,' + btoa(bin);
         const ask = () => env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
           messages: [{ role: 'user', content: [
-            { type: 'text', text: '这是柴油车维修资料图片。只输出图片顶部或最醒目的标题文字原文，不要解释。没有明确标题就只输出 NONE。' },
+            { type: 'text', text: 'Read the title text at the top of this Chinese diesel repair diagram. Output only that title text itself, exactly as printed. Do not add any prefix, explanation or markdown. If there is no clear title, output only NONE.' },
             { type: 'image_url', image_url: { url: dataUrl } }
           ] }],
           max_tokens: 80
