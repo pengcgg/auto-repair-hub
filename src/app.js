@@ -3424,8 +3424,14 @@ $('#btnOcrTitle').onclick = async () => {
   if (!S.key) { openAuth(); return; }
   try {
     const st = await (await fetch('/api/ocr-titles', { headers: { 'x-admin-key': S.key } })).json().catch(() => ({}));
-    if (st.state && st.state.enabled) { toast(`AI 正在后台识别标题，还剩约 ${st.state.remaining ?? '?'} 张，可以关浏览器`); return; }
-    if (!confirm('用 AI 在服务端识别最近图片的标题文字？\n点确定后后台逐批跑，手机可以关浏览器，跑完标题自动更新。')) return;
+    if (st.state && st.state.enabled) {
+      if (confirm(`AI 正在后台识别标题，还剩约 ${st.state.remaining ?? '?'} 张。\n点确定停止识别，点取消继续跑。`)) {
+        await fetch('/api/ocr-titles', { method: 'POST', headers: { 'x-admin-key': S.key, 'content-type': 'application/json' }, body: JSON.stringify({ stop: true }) });
+        toast('已停止后台识别');
+      }
+      return;
+    }
+    if (!confirm('用 AI 在服务端识别刚上传这批图片的标题文字？\n只识别这批、用原图、旧标题留底，点确定后后台逐批跑，手机可以关浏览器。')) return;
     const r = await fetch('/api/ocr-titles', { method: 'POST', headers: { 'x-admin-key': S.key } });
     if (!r.ok) throw new Error('启动失败');
     toast('已启动 AI 后台识别标题，可以关浏览器了，过阵子刷新看');

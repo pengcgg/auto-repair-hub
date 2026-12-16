@@ -591,13 +591,14 @@ async function doB2Backup(env) {
 const OCR_STATE_KEY = '_meta/ocr-title-state.json';
 async function doOcrTitles(env, batch) {
   const idx = await loadIndex(env);
-  const targets = (idx.items || []).filter(it => /\.(jpe?g|png|webp)$/i.test(it.fileName || '') && !String(it.note || '').includes('[已识别标题]'))
+  const targets = (idx.items || []).filter(it => /\.(jpe?g|png|webp)$/i.test(it.fileName || '') && String(it.createdAt || '') > '2026-12-15T13:00' && !String(it.note || '').includes('[已识别标题]'))
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   let done = 0, updated = 0;
   for (const it of targets.slice(0, batch || 5)) {
-    let title = '';
+    let title = '', failed = false;
     try {
-      const obj = (it.thumb && await env.BUCKET.get('thumbs/' + it.id + '.jpg')) || ((it.size || 0) < 6000000 ? await env.BUCKET.get(it.key) : null);
+      const obj = (it.size || 0) < 8000000 ? await env.BUCKET.get(it.key) : (it.thumb ? await env.BUCKET.get('thumbs/' + it.id + '.jpg') : null);
+      if (!obj) failed = true;
       if (obj) {
         const bytes = [...new Uint8Array(await obj.arrayBuffer())];
         const r = await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
@@ -607,11 +608,12 @@ async function doOcrTitles(env, batch) {
         const text = String((r && (r.response || r.result)) || '').replace(/\s+/g, '').trim();
         if (text && text !== 'NONE' && text.length >= 5 && text.length <= 60 && /[\u4e00-\u9fa5]/.test(text)) title = text;
       }
-    } catch {}
+    } catch { failed = true; }
+    if (failed) continue;
     await mutateIndex(env, ix => {
       const cur = ix.items.find(x => x.id === it.id);
       if (!cur) return null;
-      if (title && title !== cur.title) { cur.title = title; cur.fileName = fileNameFromTitle(title, cur.fileName); updated++; }
+      if (title && title !== cur.title) { cur.note = ((cur.note || '') + ' [原标题：' + cur.title + ']').trim(); cur.title = title; cur.fileName = fileNameFromTitle(title, cur.fileName); updated++; }
       cur.note = ((cur.note || '') + ' [已识别标题]').trim();
       cur.updatedAt = new Date().toISOString();
       return cur;
@@ -659,6 +661,8 @@ export default {
       if (p === '/api/ocr-titles') {
         if (!authed(req, env)) return json({ error: '需要密钥' }, 401);
         if (req.method === 'POST') {
+          const body = await req.json().catch(() => ({}));
+          if (body && body.stop) { try { await env.BUCKET.put(OCR_STATE_KEY, JSON.stringify({ enabled: false, stopped: true, at: new Date().toISOString() })); } catch {} return json({ ok: true, stopped: true }); }
           try { await env.BUCKET.put(OCR_STATE_KEY, JSON.stringify({ enabled: true, at: new Date().toISOString() })); } catch {}
           ctx.waitUntil(doOcrTitles(env, 5).catch(() => {}));
           return json({ ok: true, started: true });
