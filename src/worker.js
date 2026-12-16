@@ -619,7 +619,8 @@ async function doOcrTitles(env, batch) {
             r = await ask();
           } else throw e;
         }
-        const text = String((r && (r.response || r.result)) || '').replace(/\s+/g, '').trim();
+        const raw = String((r && (r.response || r.result || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content))) || '');
+        const text = raw.replace(/<think>[\s\S]*?<\/think>/g, '').trim().split('\n')[0].replace(/\*+/g, '').replace(/^柴油车维修资料图片[:：]?/, '').replace(/\s+/g, '').trim();
         if (text && text !== 'NONE' && text.length >= 5 && text.length <= 60 && /[\u4e00-\u9fa5]/.test(text)) title = text;
       }
     } catch (e) { failed = true; lastError = String(e && e.message || e).slice(0, 300); }
@@ -1320,7 +1321,14 @@ export default {
     else {
       ctx.waitUntil(doB2Backup(env).catch(() => { }));
       ctx.waitUntil((async () => {
-        try { const o = await env.BUCKET.get(OCR_STATE_KEY); const st = o ? await o.json() : null; if (st && st.enabled) await doOcrTitles(env, 5); } catch {}
+        try {
+          const fixMark = await env.BUCKET.get('_meta/ocr-qwen-fix-20261216.txt');
+          if (!fixMark) {
+            await mutateIndex(env, ix => { for (const it of ix.items) { if (String(it.createdAt || '') > '2026-12-15T13:00' && String(it.note || '').includes('[已识别标题]') && !String(it.note || '').includes('[原标题：')) it.note = String(it.note).replace(/\[已识别标题\]/g, '').trim(); } return 1; });
+            await env.BUCKET.put('_meta/ocr-qwen-fix-20261216.txt', new Date().toISOString());
+          }
+          const o = await env.BUCKET.get(OCR_STATE_KEY); const st = o ? await o.json() : null; if (st && st.enabled) await doOcrTitles(env, 5);
+        } catch {}
       })());
     }
   }
