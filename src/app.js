@@ -3425,7 +3425,7 @@ $('#btnOcrTitle').onclick = async () => {
   try {
     const st = await (await fetch('/api/ocr-titles', { headers: { 'x-admin-key': S.key } })).json().catch(() => ({}));
     if (st.state && st.state.enabled) {
-      if (confirm(`AI 正在后台识别标题，还剩约 ${st.state.remaining ?? '?'} 张。\n点确定停止识别，点取消继续跑。`)) {
+      if (confirm(`AI 正在后台识别标题，还剩约 ${st.state.remaining ?? '?'} 张。${st.state.lastError ? '\n最近错误：' + st.state.lastError : ''}\n点确定停止识别，点取消继续跑。`)) {
         await fetch('/api/ocr-titles', { method: 'POST', headers: { 'x-admin-key': S.key, 'content-type': 'application/json' }, body: JSON.stringify({ stop: true }) });
         toast('已停止后台识别');
       }
