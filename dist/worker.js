@@ -1323,7 +1323,22 @@ export default {
     else {
       ctx.waitUntil(doB2Backup(env).catch(() => { }));
       ctx.waitUntil((async () => {
-        try { const o = await env.BUCKET.get(OCR_STATE_KEY); const st = o ? await o.json() : null; if (st && st.enabled) await doOcrTitles(env, 5); } catch {}
+        try {
+          const doneMark = await env.BUCKET.get('_meta/ocr-rollback-20261216.txt');
+          if (!doneMark) {
+            await mutateIndex(env, ix => {
+              let n = 0;
+              for (const it of ix.items) {
+                const m = String(it.note || '').match(/\[原标题：([^\]]+)\]/);
+                if (m) { it.title = m[1]; it.fileName = fileNameFromTitle(m[1], it.fileName); n++; }
+                it.note = String(it.note || '').replace(/\[原标题：[^\]]+\]/g, '').replace(/\[已识别标题\]/g, '').trim();
+              }
+              return n;
+            });
+            await env.BUCKET.put('_meta/ocr-rollback-20261216.txt', new Date().toISOString());
+            await env.BUCKET.put(OCR_STATE_KEY, JSON.stringify({ enabled: false, rolledBack: true, at: new Date().toISOString() }));
+          }
+        } catch {}
       })());
     }
   }
