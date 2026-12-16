@@ -596,7 +596,7 @@ async function doOcrTitles(env, batch) {
   const idx = await loadIndex(env);
   const targets = (idx.items || []).filter(it => (/\.(jpe?g|png|webp)$/i.test(it.fileName || '') || !/\.[a-z0-9]+$/i.test(it.fileName || '')) && String(it.createdAt || '') > '2026-12-15T13:00' && !String(it.note || '').includes('[已识别标题]'))
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-  let done = 0, updated = 0;
+  let done = 0, updated = 0, lastError = '';
   for (const it of targets.slice(0, batch || 5)) {
     let title = '', failed = false;
     try {
@@ -611,7 +611,7 @@ async function doOcrTitles(env, batch) {
         const text = String((r && (r.response || r.result)) || '').replace(/\s+/g, '').trim();
         if (text && text !== 'NONE' && text.length >= 5 && text.length <= 60 && /[\u4e00-\u9fa5]/.test(text)) title = text;
       }
-    } catch { failed = true; }
+    } catch (e) { failed = true; lastError = String(e && e.message || e).slice(0, 300); }
     if (failed) continue;
     await mutateIndex(env, ix => {
       const cur = ix.items.find(x => x.id === it.id);
@@ -624,7 +624,7 @@ async function doOcrTitles(env, batch) {
     done++;
   }
   const remaining = Math.max(0, targets.length - done);
-  const state = { enabled: remaining > 0, remaining, updated, at: new Date().toISOString() };
+  const state = { enabled: remaining > 0, remaining, updated, lastError, at: new Date().toISOString() };
   try { await env.BUCKET.put(OCR_STATE_KEY, JSON.stringify(state)); } catch {}
   return state;
 }
