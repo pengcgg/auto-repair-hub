@@ -604,7 +604,7 @@ async function doOcrTitles(env, batch) {
         let bin = '';
         for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
         const dataUrl = 'data:image/png;base64,' + btoa(bin);
-        const ask = () => env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
+        const ask = () => env.AI.run('@cf/qwen/qwen3.8-27b', {
           messages: [{ role: 'user', content: [
             { type: 'text', text: 'Read the title text at the top of this Chinese diesel repair diagram. Output only that title text itself, exactly as printed. Do not add any prefix, explanation or markdown. If there is no clear title, output only NONE.' },
             { type: 'image_url', image_url: { url: dataUrl } }
@@ -615,7 +615,7 @@ async function doOcrTitles(env, batch) {
         try { r = await ask(); }
         catch (e) {
           if (/agree|license|terms/i.test(String(e && e.message || e))) {
-            await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', { prompt: 'agree' });
+            await env.AI.run('@cf/qwen/qwen3.8-27b', { prompt: 'agree' });
             r = await ask();
           } else throw e;
         }
