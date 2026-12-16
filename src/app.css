@@ -770,3 +770,5 @@ html.vlock,html.vlock body{overflow:hidden!important}
 }
 
 @media(max-width:860px){.mh-ecuonly{grid-template-columns:1fr}.mh-ecuonly button{padding:10px 0}}
+
+@media(max-width:860px){.mh-two{grid-template-columns:repeat(2,1fr)}}
