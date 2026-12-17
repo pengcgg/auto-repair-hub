@@ -607,10 +607,10 @@ async function doOcrTitles(env, batch) {
         const prompt = 'Read the title text at the top of this Chinese diesel repair diagram. Output only that title text itself, exactly as printed. Do not add any prefix, explanation or markdown. If there is no clear title, output only NONE.';
         const ask = async () => {
           if (env.OCR_API_KEY) {
-            const resp = await fetch((env.OCR_API_BASE || 'https://api.xingchiapi.com/v1') + '/chat/completions', {
+            const resp = await fetch((env.OCR_API_BASE || 'https://api.xingchiapi.com/v1') + '/responses', {
               method: 'POST',
               headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.OCR_API_KEY },
-              body: JSON.stringify({ model: env.OCR_MODEL || 'gpt-6.1-sol', max_tokens: 80, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] }] })
+              body: JSON.stringify({ model: env.OCR_MODEL || 'gpt-6.1-sol', max_output_tokens: 80, input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }, { type: 'input_image', image_url: dataUrl }] }] })
             });
             const j = await resp.json().catch(() => null);
             if (!resp.ok) throw new Error('OCR API ' + resp.status + ' ' + JSON.stringify(j).slice(0, 200));
@@ -629,7 +629,7 @@ async function doOcrTitles(env, batch) {
             r = await ask();
           } else throw e;
         }
-        const raw = String((r && (r.response || r.result || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content))) || '');
+        const raw = String((r && (r.output_text || r.response || r.result || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || (r.output && r.output.map(o => (o.content || []).map(c => c.text || '').join('')).join('')))) || '');
         const text = raw.replace(/<think>[\s\S]*?<\/think>/g, '').trim().split('\n')[0].replace(/\*+/g, '').replace(/^柴油车维修资料图片[:：]?/, '').replace(/\s+/g, '').trim();
         if (text && text !== 'NONE' && text.length >= 5 && text.length <= 60 && /[\u4e00-\u9fa5]/.test(text)) title = text;
       }
