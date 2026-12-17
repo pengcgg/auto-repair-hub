@@ -604,13 +604,23 @@ async function doOcrTitles(env, batch) {
         let bin = '';
         for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
         const dataUrl = 'data:image/png;base64,' + btoa(bin);
-        const ask = () => env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
-          messages: [{ role: 'user', content: [
-            { type: 'text', text: 'Read the title text at the top of this Chinese diesel repair diagram. Output only that title text itself, exactly as printed. Do not add any prefix, explanation or markdown. If there is no clear title, output only NONE.' },
-            { type: 'image_url', image_url: { url: dataUrl } }
-          ] }],
-          max_tokens: 80
-        });
+        const prompt = 'Read the title text at the top of this Chinese diesel repair diagram. Output only that title text itself, exactly as printed. Do not add any prefix, explanation or markdown. If there is no clear title, output only NONE.';
+        const ask = async () => {
+          if (env.OCR_API_KEY) {
+            const resp = await fetch((env.OCR_API_BASE || 'https://api.xingchiapi.com/v1') + '/chat/completions', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.OCR_API_KEY },
+              body: JSON.stringify({ model: env.OCR_MODEL || 'gpt-6.1-sol', max_tokens: 80, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] }] })
+            });
+            const j = await resp.json().catch(() => null);
+            if (!resp.ok) throw new Error('OCR API ' + resp.status + ' ' + JSON.stringify(j).slice(0, 200));
+            return j;
+          }
+          return env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
+            messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] }],
+            max_tokens: 80
+          });
+        };
         let r;
         try { r = await ask(); }
         catch (e) {
