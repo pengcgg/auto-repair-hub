@@ -593,7 +593,7 @@ async function doOcrTitles(env, batch) {
   const idx = await loadIndex(env);
   const targets = (idx.items || []).filter(it => (/\.(jpe?g|png|webp)$/i.test(it.fileName || '') || !/\.[a-z0-9]+$/i.test(it.fileName || '')) && String(it.createdAt || '') > '2026-12-15T13:00' && !String(it.note || '').includes('[已识别标题]'))
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-  let done = 0, updated = 0, lastError = '';
+  let done = 0, updated = 0, lastError = '', externalDead = false;
   for (const it of targets.slice(0, batch || 5)) {
     let title = '', failed = false;
     try {
@@ -605,8 +605,21 @@ async function doOcrTitles(env, batch) {
         for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
         const dataUrl = 'data:image/png;base64,' + btoa(bin);
         const prompt = 'Read the title text at the top of this Chinese diesel repair diagram. Output only that title text itself, exactly as printed. Do not add any prefix, explanation or markdown. If there is no clear title, output only NONE.';
+        const askCF = async () => {
+          const run = () => env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
+            messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] }],
+            max_tokens: 80
+          });
+          try { return await run(); }
+          catch (e) {
+            if (!/agree|license|terms/i.test(String(e && e.message || e))) throw e;
+            await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', { prompt: 'agree' });
+            return run();
+          }
+        };
         const ask = async () => {
-          if (env.OCR_API_KEY) {
+          if (!env.OCR_API_KEY || externalDead) return askCF();
+          try {
             const resp = await fetch((env.OCR_API_BASE || 'https://api.xingchiapi.com/v1') + '/responses', {
               method: 'POST',
               headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.OCR_API_KEY },
@@ -615,11 +628,13 @@ async function doOcrTitles(env, batch) {
             const j = await resp.json().catch(() => null);
             if (!resp.ok) throw new Error('OCR API ' + resp.status + ' ' + JSON.stringify(j).slice(0, 200));
             return j;
+          } catch (e) {
+            /* 外部接口不可用（如限制客户端 403）时自动退回免费模型，不用手动删变量；
+               本批后续不再重试外部接口，避免每张白打一次 */
+            externalDead = true;
+            try { return await askCF(); }
+            catch (e2) { throw new Error('外部接口失败(' + String(e && e.message || e).slice(0, 120) + ')，退回免费模型仍失败: ' + String(e2 && e2.message || e2).slice(0, 160)); }
           }
-          return env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
-            messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] }],
-            max_tokens: 80
-          });
         };
         let r;
         try { r = await ask(); }
