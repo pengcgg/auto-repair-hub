@@ -210,8 +210,8 @@ function mimeFromName(name) {
    R2 里的存储路径（key）不动，合并记录里的 key 也就不受影响 */
 function fileNameFromTitle(title, oldName) {
   const old = String(oldName || '');
-  const dot = old.lastIndexOf('.');
-  const ext = dot > 0 ? old.slice(dot) : '';
+  const m = old.match(/\.(png|jpe?g|gif|webp|bmp|svg|heic|pdf|docx?|xlsx?|pptx?|zip|rar|7z|dwg|dxf|mp4|mov|txt|md|bil)$/i);
+  const ext = m ? m[0] : '';
   const base = String(title || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/[. ]+$/, '').trim();
   if (!base) return old;
   if (ext && base.toLowerCase().endsWith(ext.toLowerCase())) return base.slice(0, 200);
@@ -603,7 +603,8 @@ async function doOcrTitles(env, batch) {
         const buf = new Uint8Array(await obj.arrayBuffer());
         let bin = '';
         for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
-        const dataUrl = 'data:image/png;base64,' + btoa(bin);
+        const mime = buf[0] === 0xff && buf[1] === 0xd8 ? 'image/jpeg' : (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 ? 'image/webp' : 'image/png');
+        const dataUrl = 'data:' + mime + ';base64,' + btoa(bin);
         const prompt = 'Read the title text at the top of this Chinese diesel repair diagram. Output only that title text itself, exactly as printed. Do not add any prefix, explanation or markdown. If there is no clear title, output only NONE.';
         const askCF = async () => {
           const run = () => env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
@@ -620,10 +621,17 @@ async function doOcrTitles(env, batch) {
         const ask = async () => {
           if (!env.OCR_API_KEY || externalDead) return askCF();
           try {
-            const resp = await fetch((env.OCR_API_BASE || 'https://api.xingchiapi.com/v1') + '/responses', {
+            /* 默认走硅基流动国内站（OpenAI 兼容 chat/completions + 千问视觉模型），
+               只填 OCR_API_KEY 一把就能用；旧 xingchiapi 那种 Responses 格式按域名识别保留 */
+            const base = String(env.OCR_API_BASE || 'https://api.siliconflow.cn/v1').replace(/\/+$/, '');
+            const useResponses = /xingchiapi\.com/.test(base);
+            const model = env.OCR_MODEL || (useResponses ? 'gpt-6.1-sol' : 'Qwen/Qwen3-VL-32B-Instruct');
+            const resp = await fetch(base + (useResponses ? '/responses' : '/chat/completions'), {
               method: 'POST',
               headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.OCR_API_KEY },
-              body: JSON.stringify({ model: env.OCR_MODEL || 'gpt-6.1-sol', max_output_tokens: 80, input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }, { type: 'input_image', image_url: dataUrl }] }] })
+              body: JSON.stringify(useResponses
+                ? { model, max_output_tokens: 80, input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }, { type: 'input_image', image_url: dataUrl }] }] }
+                : { model, max_tokens: 80, temperature: 0, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] }] })
             });
             const j = await resp.json().catch(() => null);
             if (!resp.ok) throw new Error('OCR API ' + resp.status + ' ' + JSON.stringify(j).slice(0, 200));
