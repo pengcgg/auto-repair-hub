@@ -234,6 +234,7 @@ function fuzzyHas(hay, w) {
   return false;
 }
 function normalizeItem(it) {
+  if (it.title) it.title = it.title.replace(/\.(png|jpe?g|gif|webp|bmp|pdf)$/i, '');
   if (it && it.brand && LEGACY_BRAND[it.brand]) it.brand = LEGACY_BRAND[it.brand];
   if (it && it.system && LEGACY_SYSTEM[it.system]) it.system = LEGACY_SYSTEM[it.system];
   // 旧资料只有具体系统：大类按分组表自动归位
