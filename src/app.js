@@ -1169,7 +1169,8 @@ function getPdfDoc(url) {
       disableAutoFetch: true,      // 不预取整份：翻到哪取到哪
       disableStream: true,         // 关掉流式整份抓取，只按 range 取片段
       rangeChunkSize: 262144,
-      isEvalSupported: false
+      isEvalSupported: false,
+      maxImageSize: 16777216  // 超大扫描图(77MP)限解码尺寸，防手机内存爆渲染失败
     }).promise)
     .catch(err => { _pdfTasks.delete(url); throw err; });
   _pdfTasks.set(url, p);
