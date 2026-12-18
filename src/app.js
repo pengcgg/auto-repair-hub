@@ -179,6 +179,7 @@ function fileKind(name, type) {
   if (type && type.startsWith('audio/')) return { k: 'aud', icon: '🎵' };
   if (e === 'pdf') return { k: 'pdf', icon: '📕' };
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'heic'].includes(e)) return { k: 'img', icon: '🖼' };
+  if (!name.includes('.')) return { k: 'img', icon: '🖼' }; // 无扩展名按图片（MD1CE108那批）
   if (['mp4', 'mov', 'avi', 'mkv', 'webm', 'flv'].includes(e)) return { k: 'vid', icon: '🎬' };
   if (['zip', 'rar', '7z', 'tar', 'gz'].includes(e)) return { k: 'zip', icon: '🗜' };
   if (['dwg', 'dxf'].includes(e)) return { k: 'cad', icon: '📐' };
