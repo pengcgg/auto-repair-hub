@@ -1360,6 +1360,16 @@ export default {
             await mutateIndex(env, ix => { for (const it of ix.items) { if (String(it.createdAt || '') > '2026-12-15T13:00' && String(it.note || '').includes('[已识别标题]') && !String(it.note || '').includes('[原标题：')) it.note = String(it.note).replace(/\[已识别标题\]/g, '').trim(); } return 1; });
             await env.BUCKET.put('_meta/ocr-scout-fix-20261216.txt', new Date().toISOString());
           }
+          const extMark = await env.BUCKET.get('_meta/ext-fix-20261218.txt');
+          if (!extMark) {
+            const changed = [];
+            await mutateIndex(env, ix => { for (const it of ix.items) {
+              if (it.fileName && !/\.[a-z0-9]+$/i.test(it.fileName)) { it.fileName += '.png'; changed.push(it.fileName); }
+              if (it.title) it.title = it.title.replace(/\.(png|jpe?g|gif|webp|bmp)$/i, '');
+              for (const f of (it.files || [])) if (f.fileName && !/\.[a-z0-9]+$/i.test(f.fileName)) f.fileName += '.png';
+            } return 1; });
+            await env.BUCKET.put('_meta/ext-fix-20261218.txt', new Date().toISOString() + '\n' + changed.join('\n'));
+          }
           const o = await env.BUCKET.get(OCR_STATE_KEY); const st = o ? await o.json() : null; if (st && st.enabled) await doOcrTitles(env, 5);
         } catch {}
       })());
