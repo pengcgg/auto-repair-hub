@@ -234,6 +234,7 @@ function fuzzyHas(hay, w) {
   return false;
 }
 function normalizeItem(it) {
+  if (it && !it.kind && /南车ECU1841|东安|龙擎DDi.*VOLVO电脑板/.test(it.title||'')) it.kind='ECU原理图';
   if (it.title) it.title = it.title.replace(/\.(png|jpe?g|gif|webp|bmp|pdf)$/i, '');
   if (it && it.brand && LEGACY_BRAND[it.brand]) it.brand = LEGACY_BRAND[it.brand];
   if (it && it.system && LEGACY_SYSTEM[it.system]) it.system = LEGACY_SYSTEM[it.system];
@@ -1170,7 +1171,7 @@ function getPdfDoc(url) {
       disableStream: true,         // 关掉流式整份抓取，只按 range 取片段
       rangeChunkSize: 262144,
       isEvalSupported: false,
-      maxImageSize: 16777216  // 超大扫描图(77MP)限解码尺寸，防手机内存爆渲染失败
+      canvasMaxAreaInBytes: 64 * 1024 * 1024  // 超大扫描图(77MP)解码时缩到约1677万像素内；不能用 maxImageSize，那个超限会直接把图去掉变白页
     }).promise)
     .catch(err => { _pdfTasks.delete(url); throw err; });
   _pdfTasks.set(url, p);

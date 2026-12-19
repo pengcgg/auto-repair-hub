@@ -1370,6 +1370,13 @@ export default {
             } return 1; });
             await env.BUCKET.put('_meta/ext-fix-20261218.txt', new Date().toISOString() + '\n' + changed.join('\n'));
           }
+          const dedupMark = await env.BUCKET.get('_meta/ext-dedup-20261219.txt');
+          if (!dedupMark) {
+            await mutateIndex(env, ix => { for (const it of ix.items) {
+              if (it.fileName) it.fileName = it.fileName.replace(/\.(pdf|jpe?g|png)(\.(pdf|jpe?g|png))$/i,'$2').replace(/\.png\.2\(一\)\.png$/,'.png');
+            } return 1; });
+            await env.BUCKET.put('_meta/ext-dedup-20261219.txt', new Date().toISOString());
+          }
           const o = await env.BUCKET.get(OCR_STATE_KEY); const st = o ? await o.json() : null; if (st && st.enabled) await doOcrTitles(env, 5);
         } catch {}
       })());
